@@ -1,0 +1,1 @@
+Fichiers de test d'Apache POI (licence Apache-2.0), https://github.com/apache/poi/tree/trunk/test-data/spreadsheet

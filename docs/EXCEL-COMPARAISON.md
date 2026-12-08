@@ -10,10 +10,10 @@ Légende : **Oui** = disponible · **Partiel** = disponible avec des limites (vo
 
 | Commande Excel | Grillon | Note |
 |---|---|---|
-| Nouveau, Ouvrir, Enregistrer, Enregistrer sous | Oui | .xlsx et .csv ; ⌘S réécrit le fichier (Chrome, Edge, app Mac) |
+| Nouveau, Ouvrir, Enregistrer, Enregistrer sous | Oui | .xlsx et .csv (ouverture aussi .xls, .ods) ; ⌘S réécrit le fichier (Chrome, Edge, app Mac) |
 | Imprimer, aperçu, Exporter en PDF | Oui | Réglages et aperçu des pages ; PDF par « Enregistrer au format PDF » |
 | Mise en page (boîte) | Oui | Papier, marges, échelle, zone, titres, en-têtes/pieds |
-| Ouvrir .xls, .ods, .xlsb | Non | Réenregistrer en .xlsx |
+| Ouvrir .xls, .ods, .xlsb | Partiel | .xls (97-2003), .ods, XML 2003 et faux .xls (page HTML, CSV) : convertis à l'ouverture (valeurs, formules, formats de nombre, fusions ; pas les couleurs, bordures ni polices), enregistrés en .xlsx ; pas de .xlsb |
 | Mot de passe d'ouverture | Non | |
 | Partager / coauteur en temps réel | Non | Hors périmètre (100 % local) |
 | Historique des versions | Partiel | Annuler sans limite ; sauvegarde automatique locale |
@@ -74,7 +74,7 @@ Légende : **Oui** = disponible · **Partiel** = disponible avec des limites (vo
 | Gestionnaire de noms, définir un nom | Oui | |
 | Repérer les antécédents / dépendants | Partiel | Liste cliquable, pas de flèches sur la grille |
 | Afficher les formules | Oui | |
-| Vérification des erreurs, évaluer la formule | Oui | Erreurs et nombres stockés en texte ; pas de triangles verts sur la grille |
+| Vérification des erreurs, évaluer la formule | Oui | Erreurs et nombres stockés en texte, avec le triangle vert sur la grille (sauf cellules ignorées) |
 | Fenêtre Espion | Oui | Boîte (non flottante) ; liste gardée en mémoire, non enregistrée dans le .xlsx |
 | Options de calcul (automatique / manuel), calculer maintenant | Oui | F9 ; mode non enregistré dans le fichier |
 | ≈ 520 fonctions, tableaux dynamiques, LAMBDA | Oui | 23 fonctions absentes (docs/FONCTIONS.md) |
@@ -96,7 +96,7 @@ Légende : **Oui** = disponible · **Partiel** = disponible avec des limites (vo
 | Plan : grouper, dissocier, sous-total | Oui | Boutons 1 2 3 et − / + dans la marge |
 | Tableau croisé : champs, filtres, totaux, actualiser | Oui | Calculé par Grillon |
 | Tableau croisé : vrai TCD dans le .xlsx (modifiable dans Excel) | Oui | Cache, enregistrements et définition ; actualisé à l'ouverture ; reconnu par LibreOffice |
-| Tableau croisé : regroupement de dates, « afficher les valeurs en » | Non | |
+| Tableau croisé : regroupement de dates, « afficher les valeurs en » | Partiel | Années, trimestres, mois ; % du total général, de la ligne, de la colonne ; écrit dans le .xlsx (vérifié dans Excel) ; pas les autres calculs (différence, cumul…) ni le regroupement de nombres |
 
 ## Révision
 

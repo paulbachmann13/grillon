@@ -199,7 +199,7 @@ pub fn run() {
                     *owner = None;
                 }
             }
-            // macOS : double-clic sur un .xlsx / .csv associé à Grillon.
+            // macOS : double-clic sur un .xlsx / .xls / .ods / .csv associé à Grillon.
             #[cfg(target_os = "macos")]
             if let tauri::RunEvent::Opened { urls } = &event {
                 let paths: Vec<String> = urls

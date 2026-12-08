@@ -453,7 +453,8 @@ body,
 
 .g-pivot-field {
   display: grid;
-  grid-template-columns: 1fr 120px 110px;
+  /* Champ, zone, puis fonction et « Afficher en » (ou le regroupement des dates). */
+  grid-template-columns: minmax(90px, 1fr) 110px 105px 150px;
   gap: 6px;
   align-items: center;
 }

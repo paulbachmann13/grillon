@@ -20,6 +20,10 @@ const XLSX_TYPE: PickerType = {
   accept: { 'application/vnd.openxmlformats-officedocument.spreadsheetml.sheet': ['.xlsx'] },
 };
 const CSV_TYPE: PickerType = { description: 'Fichier CSV', accept: { 'text/csv': ['.csv'] } };
+const OLD_TYPE: PickerType = {
+  description: 'Ancien classeur Excel, LibreOffice',
+  accept: { 'application/vnd.ms-excel': ['.xls'], 'application/vnd.oasis.opendocument.spreadsheet': ['.ods'] },
+};
 
 interface FsWindow {
   showOpenFilePicker?: (opts: { types?: PickerType[]; multiple?: boolean; excludeAcceptAllOption?: boolean }) => Promise<FileSystemFileHandle[]>;
@@ -59,7 +63,7 @@ function pickWithInput(accept: string): Promise<File | null> {
 }
 
 export async function openFile(kind: 'xlsx' | 'csv' | 'any' = 'any'): Promise<OpenedFile | null> {
-  const types = kind === 'xlsx' ? [XLSX_TYPE] : kind === 'csv' ? [CSV_TYPE] : [XLSX_TYPE, CSV_TYPE];
+  const types = kind === 'xlsx' ? [XLSX_TYPE] : kind === 'csv' ? [CSV_TYPE] : [XLSX_TYPE, OLD_TYPE, CSV_TYPE];
   if (isTauri()) {
     const handle = await tauriPickOpen(types.map((t) => ({ name: t.description, extensions: Object.values(t.accept).flat().map((e) => e.slice(1)) })));
     if (!handle) return null;

@@ -3,6 +3,7 @@ import { describe, expect, it } from 'vitest';
 import type { PivotDefinition } from '../../src/data/pivot';
 import { exportXlsx } from '../../src/io/xlsx/export';
 import { importXlsx } from '../../src/io/xlsx/import';
+import type { IWorkbookData } from '../../src/model/univer-types';
 import { PIVOT_DEF, pivotWorkbook } from '../fixtures/pivot';
 
 const pivotOf = (wb: Awaited<ReturnType<typeof importXlsx>>) =>
@@ -59,5 +60,85 @@ describe('tableaux croisés dynamiques — .xlsx', () => {
     delete (wb.sheets.s2 as { custom?: unknown }).custom;
     const zip = await JSZip.loadAsync(await exportXlsx(wb));
     expect(Object.keys(zip.files).some((f) => f.includes('pivot'))).toBe(false);
+  });
+
+  it('showDataAs : écrit showDataAs/numFmtId et le relit en aller-retour', async () => {
+    const def: PivotDefinition = {
+      ...PIVOT_DEF,
+      config: {
+        ...PIVOT_DEF.config,
+        values: [
+          { col: 2, fn: 'sum', show: 'percentOfTotal' },
+          { col: 3, fn: 'sum', show: 'percentOfRow' },
+        ],
+      },
+    };
+    const bytes = await exportXlsx(pivotWorkbook(def));
+    const zip = await JSZip.loadAsync(bytes);
+    const table = await zip.file('xl/pivotTables/pivotTable1.xml')!.async('string');
+    expect(table).toContain('showDataAs="percentOfTotal" numFmtId="10"');
+    expect(table).toContain('showDataAs="percentOfRow" numFmtId="10"');
+    const back = pivotOf(await importXlsx(bytes));
+    expect(back?.config.values).toEqual([
+      { col: 2, fn: 'sum', show: 'percentOfTotal' },
+      { col: 3, fn: 'sum', show: 'percentOfRow' },
+    ]);
+  });
+
+  it('dateGroups : écrit fieldGroup/rangePr/groupItems et relit dateGroups en aller-retour', async () => {
+    const def: PivotDefinition = {
+      sourceSheet: 'Ventes',
+      sourceRange: 'A1:B5',
+      config: {
+        rows: [0],
+        columns: [],
+        values: [{ col: 1, fn: 'sum' }],
+        filters: [],
+        dateGroups: [{ col: 0, units: ['years', 'months'] }],
+      },
+      outRows: 6,
+      outCols: 3,
+    };
+    const rows: (string | number)[][] = [
+      ['Date', 'Montant'],
+      [45306, 5],  // 15/01/2024
+      [45616, 10], // 20/11/2024
+      [45658, 3],  // 01/01/2025
+      [45677, 7],  // 20/01/2025
+    ];
+    const cellData: Record<number, Record<number, object>> = {};
+    rows.forEach((r, i) => (cellData[i] = Object.fromEntries(r.map((v, j) => [j, { v, t: typeof v === 'number' ? 2 : 1 }]))));
+    const wb: IWorkbookData = {
+      id: 'w-date',
+      name: 'w-date',
+      appVersion: '1',
+      locale: 'frFR' as IWorkbookData['locale'],
+      styles: {},
+      sheetOrder: ['s1', 's2'],
+      sheets: {
+        s1: { id: 's1', name: 'Ventes', cellData },
+        s2: { id: 's2', name: 'TCD', cellData: { 2: { 0: { v: 'Années', t: 1 } } }, custom: { grillon: { pivot: def } } } as never,
+      },
+    };
+    const bytes = await exportXlsx(wb);
+    const zip = await JSZip.loadAsync(bytes);
+    const cache = await zip.file('xl/pivotCache/pivotCacheDefinition1.xml')!.async('string');
+    expect(cache).toContain('<cacheField name="Date" numFmtId="14">');
+    expect(cache).toContain('containsDate="1"');
+    expect(cache).toContain('<d v="2024-01-15T00:00:00"/>');
+    expect(cache).toContain('<fieldGroup base="0" par="2">');
+    expect(cache).toContain('<rangePr groupBy="months" startDate="2024-01-15T00:00:00" endDate="2025-01-21T00:00:00"/>');
+    expect(cache).toContain('<groupItems count="14"><s v="&lt;15/01/2024"/>');
+    expect(cache).toContain('<s v="&gt;21/01/2025"/>');
+    expect(cache).toContain('<cacheField name="Années" numFmtId="0" databaseField="0"><fieldGroup base="0"><rangePr groupBy="years"');
+    const records = await zip.file('xl/pivotCache/pivotCacheRecords1.xml')!.async('string');
+    expect(records).toContain('<r><x v="0"/><n v="5"/></r>');
+    const table = await zip.file('xl/pivotTables/pivotTable1.xml')!.async('string');
+    expect(table).toContain('<rowFields count="2"><field x="2"/><field x="0"/></rowFields>');
+
+    const back = pivotOf(await importXlsx(bytes));
+    expect(back?.config.rows).toEqual([0]);
+    expect(back?.config.columns).toEqual([]);
+    expect(back?.config.dateGroups).toEqual([{ col: 0, units: ['years', 'months'] }]);
   });
 });

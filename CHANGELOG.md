@@ -2,6 +2,17 @@
 
 Format inspiré de [Keep a Changelog](https://keepachangelog.com/fr/1.1.0/).
 
+## [1.17.0] — 2026-12-08
+
+### Ajouté
+- **Ouvrir les anciens fichiers** : Grillon ouvre les .xls (Excel 97-2003) et les .ods (LibreOffice), y compris les faux « .xls » que donnent certaines banques. Les valeurs, formules et formats de nombre sont repris, pas les couleurs ni les bordures. L'original n'est jamais modifié : l'enregistrement crée un fichier .xlsx.
+- **Tableaux croisés : « Afficher les valeurs en »** pourcentage du total, de la ligne ou de la colonne.
+- **Tableaux croisés : dates regroupées** par années, trimestres ou mois, par exemple pour voir un budget mois par mois.
+- **Petit triangle vert** sur les nombres écrits comme du texte (ils ne comptent pas dans les sommes), comme dans Excel.
+
+### Corrigé
+- Mise à jour de composants internes signalés comme comportant des failles de sécurité.
+
 ## [1.16.1] — 2026-11-03
 
 ### Corrigé

@@ -7,13 +7,14 @@ import { IconManager } from '@univerjs/preset-sheets-core';
 import { CommandType, ICommandService, type FUniver } from '@univerjs/presets';
 import type { FWorkbook, FWorksheet } from '@univerjs/sheets/facade';
 import { createElement, type ComponentType } from 'react';
-import { cellText, type Grid } from '../data/cells';
-import { computePivot, distinctValues, FR_PIVOT_LABELS, type PivotConfig, type PivotDefinition, type PivotFunction } from '../data/pivot';
+import { cellText, cellValue, type Grid } from '../data/cells';
+import { computePivot, distinctValues, FR_PIVOT_LABELS, type PivotConfig, type PivotDateUnit, type PivotDefinition, type PivotFunction, type PivotShowAs } from '../data/pivot';
 import { t } from '../i18n';
 import { columnToLetters, rangeFromA1 } from '../io/xlsx/units';
 import type { ICellData } from '../model/univer-types';
 import { alertDialog, box, field, group, openDialog, select, textInput, checkbox } from '../ui/dialog';
 import { currentRegionRect } from './region';
+import { looksLikeDates } from './slicers';
 
 
 const OUT_ROW = 2; // la sortie commence en A3 ; A1 décrit la source et les filtres
@@ -77,7 +78,7 @@ async function pivotDialog(api: FUniver, existing?: { ws: FWorksheet; def: Pivot
   }
   const rangeInput = textInput(`${sourceSheet}!${sourceRange}`);
   const fieldsBox = group(t('pivot.fields'));
-  const roles: { role: HTMLSelectElement; fn: HTMLSelectElement; filterBox: HTMLElement; checks: HTMLInputElement[]; values: string[] }[] = [];
+  const roles: { role: HTMLSelectElement; fn: HTMLSelectElement; show: HTMLSelectElement; dates: HTMLSelectElement | null; filterBox: HTMLElement; checks: HTMLInputElement[]; values: string[] }[] = [];
   const cfg = existing?.def.config;
 
   const renderFields = () => {
@@ -114,6 +115,34 @@ async function pivotDialog(api: FUniver, existing?: { ws: FWorksheet; def: Pivot
         ],
         cfg?.values.find((v) => v.col === col)?.fn ?? 'sum',
       );
+      // « Afficher les valeurs en » (Valeurs) et « Grouper » (dates en Lignes ou Colonnes), comme Excel.
+      const show = select(
+        [
+          ['normal', t('pivot.showNormal')],
+          ['percentOfTotal', t('pivot.showTotal')],
+          ['percentOfRow', t('pivot.showRow')],
+          ['percentOfCol', t('pivot.showCol')],
+        ],
+        cfg?.values.find((v) => v.col === col)?.show ?? 'normal',
+      );
+      show.setAttribute('aria-label', t('pivot.showAs'));
+      const isDateColumn = looksLikeDates(grid.slice(1).map((r) => r.map((c) => ({ label: cellText(c), value: cellValue(c) }))), col);
+      let dates: HTMLSelectElement | null = null;
+      if (isDateColumn) {
+        const current = cfg?.dateGroups?.find((g) => g.col === col)?.units.join(',') ?? '';
+        const options: [string, string][] = [
+          ['', t('pivot.groupNone')],
+          ['years', t('pivot.groupYears')],
+          ['years,quarters', t('pivot.groupYearsQuarters')],
+          ['years,months', t('pivot.groupYearsMonths')],
+          ['months', t('pivot.groupMonths')],
+          ['quarters', t('pivot.groupQuarters')],
+        ];
+        // Combinaison venue d'Excel et absente de la liste : gardée telle quelle.
+        if (current && !options.some(([v]) => v === current)) options.push([current, current]);
+        dates = select(options, current);
+        dates.setAttribute('aria-label', t('pivot.group'));
+      }
       const filterBox = document.createElement('div');
       filterBox.className = 'g-pivot-filter';
       const values = distinctValues(grid, col);
@@ -125,13 +154,15 @@ async function pivotDialog(api: FUniver, existing?: { ws: FWorksheet; def: Pivot
       });
       const sync = () => {
         fn.hidden = role.value !== 'values';
+        show.hidden = role.value !== 'values';
+        if (dates) dates.hidden = role.value !== 'rows' && role.value !== 'columns';
         filterBox.hidden = role.value !== 'filter';
       };
       role.addEventListener('change', sync);
       sync();
-      row.append(label, role, fn, filterBox);
+      row.append(label, role, fn, show, ...(dates ? [dates] : []), filterBox);
       fieldsBox.append(row);
-      roles.push({ role, fn, filterBox, checks, values });
+      roles.push({ role, fn, show, dates, filterBox, checks, values });
     });
   };
   rangeInput.addEventListener('change', renderFields);
@@ -146,10 +177,12 @@ async function pivotDialog(api: FUniver, existing?: { ws: FWorksheet; def: Pivot
       roles.forEach((r, col) => {
         if (r.role.value === 'rows') config.rows.push(col);
         else if (r.role.value === 'columns') config.columns.push(col);
-        else if (r.role.value === 'values') config.values.push({ col, fn: r.fn.value as PivotFunction });
+        else if (r.role.value === 'values') config.values.push({ col, fn: r.fn.value as PivotFunction, ...(r.show.value !== 'normal' ? { show: r.show.value as PivotShowAs } : {}) });
         else if (r.role.value === 'filter') config.filters.push({ col, include: r.values.filter((_, i) => r.checks[i]?.checked) });
       });
       if (!config.values.length) return t('pivot.needValues');
+      const dateGroups = roles.flatMap((r, col) => (r.dates?.value && (r.role.value === 'rows' || r.role.value === 'columns') ? [{ col, units: r.dates.value.split(',') as PivotDateUnit[] }] : []));
+      if (dateGroups.length) config.dateGroups = dateGroups;
       const def: PivotDefinition = { sourceSheet, sourceRange: sourceRange ?? '', config, outRows: existing?.def.outRows ?? 0, outCols: existing?.def.outCols ?? 0 };
       if (!readSource(api, def)) return t('data.invalidRange', { ref: rangeInput.value });
       let target = existing?.ws;

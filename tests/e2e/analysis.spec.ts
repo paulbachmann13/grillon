@@ -131,3 +131,31 @@ test('graphiques cascade et entonnoir : insertion depuis le ruban, totaux, expor
   expect(back.type).toBe('waterfall');
   expect(back.waterfallTotals).toEqual([4]);
 });
+
+test('tableau croisé : dates groupées par mois et « % du total général », gardés dans le .xlsx', async ({ page }) => {
+  // Numéros de série : 15/01/2025, 20/01/2025, 10/02/2025.
+  await run(page, `ws.getRange('E1:F4').setValues([['Date','Dépense'],[45672,10],[45677,30],[45698,60]]); ws.getRange('E2:E4').setNumberFormat('dd/mm/yyyy'); wb.setActiveRange(ws.getRange('E1'));`);
+  await page.getByRole('tab', { name: 'Insérer', exact: true }).click();
+  await page.locator('[data-u-command="grillon.pivot.create"]').first().click();
+  const dialog = page.getByTestId('dialog-pivot');
+  const fields = dialog.locator('.g-pivot-field');
+  await fields.nth(0).locator('select').first().selectOption('rows');
+  await fields.nth(0).getByLabel('Grouper les dates').selectOption('months');
+  await fields.nth(1).locator('select').first().selectOption('values');
+  await fields.nth(1).getByLabel('Afficher les valeurs en').selectOption('percentOfTotal');
+  await dialog.getByRole('button', { name: 'OK' }).click();
+  const expected = [
+    ['janv', '40,00%'],
+    ['févr', '60,00%'],
+    ['Total général', '100,00%'],
+  ];
+  const rows = () => run<string[][]>(page, `return ws.getRange('A4:B6').getDisplayValues();`);
+  await expect.poll(async () => (await rows()).map((r) => r.map((v) => v.replace(/\s/g, '')))).toEqual(expected.map((r) => r.map((v) => v.replace(/\s/g, ''))));
+  await page.evaluate(async () => {
+    const g = (window as any).grillon;
+    await g.doc.openBytes('t.xlsx', await g.doc.exportXlsxBytes());
+  });
+  const config = await run<any>(page, `return wb.getSheetByName('TCD1').getCustomMetadata().grillon.pivot.config;`);
+  expect(config.dateGroups).toEqual([{ col: 0, units: ['months'] }]);
+  expect(config.values[0]).toMatchObject({ col: 1, show: 'percentOfTotal' });
+});

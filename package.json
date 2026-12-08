@@ -1,7 +1,7 @@
 {
   "name": "grillon",
   "private": true,
-  "version": "1.16.1",
+  "version": "1.17.0",
   "description": "Grillon — tableur local gratuit, type Excel (PWA)",
   "license": "Apache-2.0",
   "type": "module",
@@ -37,12 +37,13 @@
     "@univerjs/presets": "1.0.4",
     "echarts": "^6.1.0",
     "exceljs": "^4.4.0",
-    "fast-xml-parser": "^5.11.2",
+    "fast-xml-parser": "^5.12.1",
     "jszip": "^3.10.2",
     "papaparse": "^5.7.0",
     "react": "^18.3.1",
     "react-dom": "^18.3.1",
-    "rxjs": "^7.8.2"
+    "rxjs": "^7.8.2",
+    "xlsx": "https://cdn.sheetjs.com/xlsx-0.20.3/xlsx-0.20.3.tgz"
   },
   "devDependencies": {
     "@playwright/test": "^1.64.1",
@@ -58,5 +59,14 @@
   },
   "engines": {
     "node": ">=20"
+  },
+  "overrides": {
+    "exceljs": {
+      "uuid": "^11.1.1",
+      "unzipper": "^0.12.5"
+    },
+    "archiver-utils": {
+      "glob": "^14.0.6"
+    }
   }
 }

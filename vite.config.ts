@@ -42,6 +42,8 @@ export default defineConfig({
             action: '.',
             accept: {
               'application/vnd.openxmlformats-officedocument.spreadsheetml.sheet': ['.xlsx'],
+              'application/vnd.ms-excel': ['.xls'],
+              'application/vnd.oasis.opendocument.spreadsheet': ['.ods'],
               'text/csv': ['.csv'],
             },
           },

@@ -34,6 +34,10 @@ test('Évaluer la formule : pas à pas jusqu’au résultat', async ({ page }) =
 
 test('Vérification des erreurs : erreurs en français, conversion d’un nombre stocké en texte', async ({ page }) => {
   await expect.poll(() => run(page, `return ws.getRange('H3').getDisplayValue();`)).toBe('#NOM?');
+  // Triangle vert d'Excel sur le nombre stocké en texte (H4), pas sur un vrai texte (A1).
+  const mark = (r: number, c: number) => run(page, `return ws.getSheet().getCell(${r}, ${c})?.markers?.tl?.color ?? null;`);
+  expect(await mark(3, 7)).toBe('#409f11');
+  expect(await mark(0, 0)).toBeNull();
   await run(page, `wb.setActiveRange(ws.getRange('A1')); api.executeCommand('grillon.formulas.error-checking');`);
   const dialog = page.getByTestId('dialog-error-checking');
   await expect(dialog.getByTestId('error-cell')).toHaveText('Erreur dans la cellule H2');
@@ -44,6 +48,7 @@ test('Vérification des erreurs : erreurs en français, conversion d’un nombre
   await expect(dialog.getByTestId('error-title')).toHaveText('Nombre stocké sous forme de texte');
   await dialog.getByTestId('error-convert').click();
   await expect.poll(() => run(page, `return ws.getSheet().getCellRaw(3, 7)?.v;`)).toBe(123);
+  expect(await mark(3, 7)).toBeNull();
   await dialog.getByTestId('error-ignore').click();
   await dialog.getByTestId('error-ignore').click();
   await expect(page.getByRole('dialog').filter({ hasText: 'La vérification des erreurs est terminée' })).toBeVisible();

@@ -119,6 +119,11 @@ Les tests LibreOffice (`tests/unit/libreoffice.test.ts`) sont ignorés si `soffi
 - `src/io/xlsx/losses.ts` (`detectLosses`, dans le worker) liste à l'ouverture ce que Grillon ne garde pas ; `DocumentController.save` demande confirmation (`dialog-losses`) avant d'écraser ce fichier. Toute nouvelle limite d'import connue doit y être ajoutée (et dans `losses.kinds` de fr.ts). Test : `tests/e2e/pertes.spec.ts`.
 - Application Mac : `writeAtomic` (`src/io/tauri-files.ts`) écrit `<fichier>.grillon-tmp` puis renomme ; jamais de repli en écriture directe (un disque plein tronquerait l'original). Le nom temporaire ne commence pas par un point : les autorisations fs de Tauri refusent les fichiers cachés.
 
+## Anciens formats et dépendances
+
+- `src/io/legacy.ts` : .xls, .ods, XML 2003 et faux .xls (HTML) convertis en .xlsx par SheetJS (`xlsx`, installé depuis cdn.sheetjs.com : la version npm est ancienne et vulnérable). Le contenu du fichier décide, pas l'extension ; un fichier converti n'a pas de handle (jamais réécrit par-dessus).
+- `overrides` de package.json (uuid, unzipper, glob) : corrigent npm audit. Le navigateur utilise le bundle pré-assemblé d'ExcelJS (`dist/exceljs.min.js`), qu'ils ne changent pas. Ne pas lancer `npm audit fix --force` (il rétrograde ExcelJS).
+
 ## Demander à Claude
 
 - Depuis la 1.15.1, « Demander à Claude » et « Coller la réponse » sont pour tout le monde (onglet Formules, menu Fichier). Il n'y a plus d'interrupteur bêta (il a existé en 1.15.0 : `localStorage['grillon-beta']`, case dans Paramètres, pastille « Bêta » ; retrouvable dans l'historique git si une nouvelle fonction doit être mise à l'essai).
@@ -163,6 +168,5 @@ Les tests LibreOffice (`tests/unit/libreoffice.test.ts`) sont ignorés si `soffi
 
 ## Idées pour la suite (voir docs/EXCEL-COMPARAISON.md)
 
-Triangles verts sur la grille, flèches de repérage, chronologies Excel sur les tableaux croisés (x15), regroupement de dates et
-« afficher les valeurs en » dans les tableaux croisés, protection du classeur et plages autorisées,
+Flèches de repérage, chronologies Excel sur les tableaux croisés (x15), autres calculs d’« afficher les valeurs en » dans les tableaux croisés, protection du classeur et plages autorisées,
 orthographe, effets de thème, plus de formes, autres types de graphiques (boursier, surface…).

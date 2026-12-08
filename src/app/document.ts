@@ -4,6 +4,7 @@
 import type { FUniver } from '@univerjs/presets';
 import { t } from '../i18n';
 import { openFile, saveAs, writeToHandle } from '../io/files';
+import { isLegacyKind, sniffSpreadsheet } from '../io/legacy';
 import { isTauri, openInNewWindow, pathOfHandle } from '../io/tauri-files';
 import type { IWorkbookData } from '../model/univer-types';
 import type { LossKind } from '../io/xlsx/losses';
@@ -29,6 +30,7 @@ import { installCellFormat } from '../univer/cell-format';
 import { installOutlineGutter } from '../univer/outline-gutter';
 import { installGridGrowth } from '../univer/grid-growth';
 import { installTextOverflow } from '../univer/text-overflow';
+import { installTextNumberMarks } from '../univer/formula-audit';
 import { printDialog } from './print';
 import type { ThemeMode } from './theme-dialog';
 import type { StartPane, StartScreen } from './start-screen';
@@ -108,6 +110,7 @@ export class DocumentController {
       installSortFormulas(this.api);
       installSortUi(this.api);
       installTextOverflow(this.api);
+      installTextNumberMarks(this.api);
       // Feuilles protégées : la protection est réappliquée une fois le classeur prêt.
       setTimeout(() => void applyStoredProtection(this.api), 0);
       if (!this.ribbonReady) {
@@ -204,13 +207,24 @@ export class DocumentController {
   async openBytes(name: string, bytes: Uint8Array, handle?: FileSystemFileHandle): Promise<void> {
     this.events.onStatus(t('status.loading', { name }));
     try {
-      if (/\.xlsx$/i.test(name)) {
+      // Le contenu décide, pas l'extension : beaucoup de « .xls » sont une page HTML ou un CSV.
+      const kind = sniffSpreadsheet(bytes);
+      const asXlsx = name.replace(/\.[^.]+$/, '') + '.xlsx';
+      let notice = '';
+      if (kind === 'xlsx' && /\.xlsx$/i.test(name)) {
         const { detectLossesAsync, importXlsxAsync } = await import('../io/xlsx/xlsx-client');
         const [data, losses] = await Promise.all([importXlsxAsync(bytes, { name }), detectLossesAsync(bytes)]);
         this.load(data, name, handle);
         this.losses = losses;
         void rememberFile(handle, name);
-      } else if (/\.(csv|txt|tsv)$/i.test(name)) {
+      } else if (kind === 'xlsx' || isLegacyKind(kind)) {
+        // Ancien format (ou .xlsx mal nommé) : converti, puis enregistré en .xlsx à côté, jamais par-dessus l'original.
+        const { importLegacyAsync, importXlsxAsync } = await import('../io/xlsx/xlsx-client');
+        const data = kind === 'xlsx' ? await importXlsxAsync(bytes, { name: asXlsx }) : await importLegacyAsync(bytes, { name: asXlsx });
+        this.load(data, asXlsx);
+        this.losses = [];
+        notice = kind === 'xlsx' ? '' : t('legacy.status', { name });
+      } else if (kind === 'text' && /\.(csv|txt|tsv|xls)$/i.test(name)) {
         const { csvToWorkbook } = await import('../io/csv');
         const choice = await csvImportDialog(name, bytes);
         if (!choice) {
@@ -218,13 +232,14 @@ export class DocumentController {
           return;
         }
         // Un CSV ouvert devient un classeur ; « Enregistrer » produira un .xlsx (comme Excel le propose).
-        this.load(csvToWorkbook(choice.text, name, choice.options), name.replace(/\.[^.]+$/, '.xlsx'));
+        this.load(csvToWorkbook(choice.text, name, choice.options), asXlsx);
         this.losses = [];
       } else {
         this.events.onStatus(t('errors.unsupported', { name }), 'error');
         return;
       }
-      this.events.onStatus(this.losses.length ? t('losses.status') : t('status.saved'), this.losses.length ? 'info' : 'success');
+      if (notice) this.events.onStatus(notice, 'info');
+      else this.events.onStatus(this.losses.length ? t('losses.status') : t('status.saved'), this.losses.length ? 'info' : 'success');
       void this.autosaveNow();
     } catch (e) {
       console.error(e);

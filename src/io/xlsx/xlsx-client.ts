@@ -58,6 +58,18 @@ export async function importXlsxAsync(bytes: Uint8Array, options: ImportOptions 
   }
 }
 
+/** Ancien format (.xls, .ods, XML 2003, page HTML) : converti en .xlsx puis ouvert. */
+export async function importLegacyAsync(bytes: Uint8Array, options: ImportOptions = {}): Promise<IWorkbookData> {
+  try {
+    const copy = bytes.slice();
+    return await call<IWorkbookData>({ kind: 'legacy', bytes: copy, options }, [copy.buffer]);
+  } catch (e) {
+    if ((e as Error).message !== 'worker') throw e;
+    const [{ legacyToXlsx }, { importXlsx }] = await Promise.all([import('../legacy'), import('./import')]);
+    return importXlsx(await legacyToXlsx(bytes), options);
+  }
+}
+
 export async function exportXlsxAsync(data: IWorkbookData): Promise<Uint8Array> {
   try {
     return await call<Uint8Array>({ kind: 'export', data });

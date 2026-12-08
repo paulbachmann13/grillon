@@ -8,7 +8,7 @@
  */
 import type JSZip from 'jszip';
 import { cellValue } from '../../data/cells';
-import type { PivotConfig, PivotDefinition, PivotFunction } from '../../data/pivot';
+import { excelSerialToDate, type PivotConfig, type PivotDateGroup, type PivotDateUnit, type PivotDefinition, type PivotFunction, type PivotShowAs } from '../../data/pivot';
 import type { ICellData, IWorkbookData } from '../../model/univer-types';
 import { addContentTypeOverride, addRelationship, escapeXml, listSheets, parseXml, readRelationships, resolveRelTarget } from './ooxml';
 import { pivotCacheIdExt, type WrittenPivot } from './slicers';
@@ -30,6 +30,46 @@ const CT = {
 const FN_NAMES: Record<PivotFunction, string> = { sum: 'Somme de', average: 'Moyenne de', count: 'Nombre de', min: 'Min de', max: 'Max de' };
 const FN_TO_XML: Record<PivotFunction, string | undefined> = { sum: undefined, average: 'average', count: 'count', min: 'min', max: 'max' };
 const XML_TO_FN: Record<string, PivotFunction> = { sum: 'sum', average: 'average', count: 'count', countNums: 'count', min: 'min', max: 'max' };
+const SHOW_FROM_XML: Record<string, PivotShowAs> = {
+  percentOfTotal: 'percentOfTotal',
+  percentOfRow: 'percentOfRow',
+  percentOfCol: 'percentOfCol',
+};
+const DATE_UNIT_LABELS: Record<PivotDateUnit, string> = {
+  years: 'Années',
+  quarters: 'Trimestres',
+  months: 'Mois',
+  days: 'Jours',
+};
+const MONTHS_FR = ['janv', 'févr', 'mars', 'avr', 'mai', 'juin', 'juil', 'août', 'sept', 'oct', 'nov', 'déc'];
+const DAYS_IN_MONTH = [31, 29, 31, 30, 31, 30, 31, 31, 30, 31, 30, 31];
+const pad2 = (n: number) => String(n).padStart(2, '0');
+const serialToIso = (serial: number): string => {
+  const { year, month, day } = excelSerialToDate(serial);
+  return `${year}-${pad2(month)}-${pad2(day)}T00:00:00`;
+};
+const serialToFrDate = (serial: number): string => {
+  const { year, month, day } = excelSerialToDate(serial);
+  return `${pad2(day)}/${pad2(month)}/${year}`;
+};
+
+function groupItemsForUnit(unit: PivotDateUnit, minSerial: number, maxSerial: number): string[] {
+  const minYear = excelSerialToDate(minSerial).year;
+  const maxYear = excelSerialToDate(maxSerial).year;
+  const mid: string[] = [];
+  if (unit === 'years') {
+    for (let y = minYear; y <= maxYear; y++) mid.push(String(y));
+  } else if (unit === 'quarters') {
+    for (let q = 1; q <= 4; q++) mid.push(`Trim${q}`);
+  } else if (unit === 'months') {
+    mid.push(...MONTHS_FR);
+  } else {
+    for (let m = 0; m < 12; m++) {
+      for (let d = 1; d <= DAYS_IN_MONTH[m]!; d++) mid.push(`${d}-${MONTHS_FR[m]}`);
+    }
+  }
+  return [`<${serialToFrDate(minSerial)}`, ...mid, `>${serialToFrDate(maxSerial + 1)}`];
+}
 
 type Scalar = string | number | boolean | null;
 
@@ -47,11 +87,24 @@ function sortItems(values: Scalar[]): Scalar[] {
   });
 }
 
+interface DateGroupMeta {
+  base: number;
+  par?: number;
+  unit: PivotDateUnit;
+  startDate: string;
+  endDate: string;
+  groupItems: string[];
+}
+
 interface FieldInfo {
   name: string;
   values: Scalar[];
   /** Éléments distincts (champs placés en lignes, colonnes ou filtres). */
   items?: Scalar[];
+  dateRange?: { minDate: string; maxDate: string };
+  dateGroup?: DateGroupMeta;
+  /** Champ parent ajouté à la fin pour un niveau de regroupement (databaseField="0"). */
+  isAdded?: boolean;
 }
 
 function itemXml(v: Scalar): string {
@@ -62,6 +115,20 @@ function itemXml(v: Scalar): string {
 }
 
 function sharedItemsXml(f: FieldInfo): string {
+  if (f.dateRange) {
+    const hasBlank = f.values.some((v) => v === null);
+    const attrs = [
+      'containsSemiMixedTypes="0"',
+      'containsNonDate="0"',
+      'containsDate="1"',
+      'containsString="0"',
+      `minDate="${f.dateRange.minDate}"`,
+      `maxDate="${f.dateRange.maxDate}"`,
+      ...(hasBlank ? ['containsBlank="1"'] : []),
+    ];
+    const items = (f.items ?? []).map((v) => (typeof v === 'number' && Number.isFinite(v) && v >= 1 ? `<d v="${serialToIso(v)}"/>` : itemXml(v))).join('');
+    return `<sharedItems ${attrs.join(' ')} count="${f.items?.length ?? 0}">${items}</sharedItems>`;
+  }
   const nums = f.values.filter((v): v is number => typeof v === 'number');
   const hasString = f.values.some((v) => typeof v === 'string' || typeof v === 'boolean');
   const hasBlank = f.values.some((v) => v === null);
@@ -92,7 +159,8 @@ function sourceFields(wb: IWorkbookData, def: PivotDefinition, slicerCols: numbe
   const lastRow = Math.max(-1, ...Object.keys(sheet.cellData ?? {}).map(Number).filter((row) => Object.keys(sheet.cellData![row] ?? {}).length));
   r = { ...r, endRow: Math.max(r.startRow, Math.min(r.endRow, lastRow)) };
   const fields: FieldInfo[] = [];
-  const used = new Set([...def.config.rows, ...def.config.columns, ...def.config.filters.map((f) => f.col), ...slicerCols]);
+  const dateGroupCols = (def.config.dateGroups ?? []).map((g) => g.col);
+  const used = new Set([...def.config.rows, ...def.config.columns, ...def.config.filters.map((f) => f.col), ...dateGroupCols, ...slicerCols]);
   for (let c = r.startColumn; c <= r.endColumn; c++) {
     const i = c - r.startColumn;
     const header = cellValue(cell(r.startRow, c));
@@ -114,11 +182,60 @@ function sourceFields(wb: IWorkbookData, def: PivotDefinition, slicerCols: numbe
     names.add(n);
     f.name = n;
   }
+  // Regroupement des dates : le niveau le plus fin reste sur le champ de base, les parents sont ajoutés à la fin.
+  for (const g of def.config.dateGroups ?? []) {
+    const baseField = fields[g.col];
+    if (!baseField || !g.units.length) continue;
+    const dates = baseField.values.filter((v): v is number => typeof v === 'number' && Number.isFinite(v) && v >= 1);
+    if (!dates.length) continue;
+    const minSerial = Math.floor(Math.min(...dates));
+    const maxSerial = Math.floor(Math.max(...dates));
+    const minDate = serialToIso(minSerial);
+    const maxDate = serialToIso(maxSerial);
+    const startDate = minDate;
+    const endDate = serialToIso(maxSerial + 1);
+    baseField.dateRange = { minDate, maxDate };
+    const finest = g.units[g.units.length - 1]!;
+    let prevGroup: DateGroupMeta = {
+      base: g.col,
+      unit: finest,
+      startDate,
+      endDate,
+      groupItems: groupItemsForUnit(finest, minSerial, maxSerial),
+    };
+    baseField.dateGroup = prevGroup;
+    for (const unit of g.units.slice(0, -1).reverse()) {
+      const idx = fields.length;
+      prevGroup.par = idx;
+      let n = DATE_UNIT_LABELS[unit];
+      for (let k = 2; names.has(n); k++) n = `${DATE_UNIT_LABELS[unit]}${k}`;
+      names.add(n);
+      const group: DateGroupMeta = {
+        base: g.col,
+        unit,
+        startDate,
+        endDate,
+        groupItems: groupItemsForUnit(unit, minSerial, maxSerial),
+      };
+      fields.push({ name: n, values: [], dateGroup: group, isAdded: true });
+      prevGroup = group;
+    }
+  }
   return { fields, rows: r.endRow - r.startRow };
 }
 
 function cacheDefinitionXml(def: PivotDefinition, fields: FieldInfo[], records: number, ext = ''): string {
-  const cacheFields = fields.map((f) => `<cacheField name="${escapeXml(f.name)}" numFmtId="0">${sharedItemsXml(f)}</cacheField>`).join('');
+  const cacheFields = fields
+    .map((f) => {
+      const numFmtId = f.dateRange ? '14' : '0';
+      const dbField = f.isAdded ? ' databaseField="0"' : '';
+      const shared = f.isAdded ? '' : sharedItemsXml(f);
+      const fg = f.dateGroup
+        ? `<fieldGroup base="${f.dateGroup.base}"${f.dateGroup.par !== undefined ? ` par="${f.dateGroup.par}"` : ''}><rangePr groupBy="${f.dateGroup.unit}" startDate="${f.dateGroup.startDate}" endDate="${f.dateGroup.endDate}"/><groupItems count="${f.dateGroup.groupItems.length}">${f.dateGroup.groupItems.map((s) => `<s v="${escapeXml(s)}"/>`).join('')}</groupItems></fieldGroup>`
+        : '';
+      return `<cacheField name="${escapeXml(f.name)}" numFmtId="${numFmtId}"${dbField}>${shared}${fg}</cacheField>`;
+    })
+    .join('');
   return (
     '<?xml version="1.0" encoding="UTF-8" standalone="yes"?>\n' +
     `<pivotCacheDefinition xmlns="${NS}" xmlns:r="${NS_R}" r:id="rId1" refreshOnLoad="1" createdVersion="6" refreshedVersion="6" minRefreshableVersion="3" recordCount="${records}">` +
@@ -128,11 +245,12 @@ function cacheDefinitionXml(def: PivotDefinition, fields: FieldInfo[], records: 
 }
 
 function cacheRecordsXml(fields: FieldInfo[], rows: number): string {
-  const index = fields.map((f) => (f.items ? new Map(f.items.map((v, i) => [`${typeof v}:${String(v)}`, i])) : null));
+  const srcFields = fields.filter((f) => !f.isAdded);
+  const index = srcFields.map((f) => (f.items ? new Map(f.items.map((v, i) => [`${typeof v}:${String(v)}`, i])) : null));
   let out = '';
   for (let r = 0; r < rows; r++) {
     out += '<r>';
-    fields.forEach((f, c) => {
+    srcFields.forEach((f, c) => {
       const v = f.values[r] ?? null;
       const map = index[c];
       out += map ? `<x v="${map.get(`${typeof v}:${String(v)}`) ?? 0}"/>` : itemXml(v);
@@ -147,12 +265,30 @@ export function pivotTableXml(def: PivotDefinition, fields: FieldInfo[], cacheId
   const top = def.outRow ?? 2;
   const left = def.outCol ?? 0;
   const location = ref(top, left, top + Math.max(1, def.outRows) - 1, left + Math.max(1, def.outCols) - 1);
+  const groupedChain = (col: number): number[] => {
+    if (!fields[col]?.dateGroup) return [col];
+    const chain: number[] = [];
+    let cur: number | undefined = col;
+    while (cur !== undefined && !chain.includes(cur)) {
+      chain.push(cur);
+      cur = fields[cur]?.dateGroup?.par;
+    }
+    return chain.reverse();
+  };
+  const rowFields = cfg.rows.flatMap(groupedChain);
+  const colAxisFields = cfg.columns.flatMap(groupedChain);
   const pivotFields = fields
     .map((f, i) => {
-      const axis = cfg.rows.includes(i) ? 'axisRow' : cfg.columns.includes(i) ? 'axisCol' : cfg.filters.some((x) => x.col === i) ? 'axisPage' : undefined;
-      const data = cfg.values.some((v) => v.col === i);
-      const filter = cfg.filters.find((x) => x.col === i);
+      const baseCol = f.dateGroup?.base ?? i;
+      const axis = cfg.rows.includes(baseCol) ? 'axisRow' : cfg.columns.includes(baseCol) ? 'axisCol' : !f.isAdded && cfg.filters.some((x) => x.col === i) ? 'axisPage' : undefined;
+      const data = !f.isAdded && cfg.values.some((v) => v.col === i);
+      const filter = !f.isAdded ? cfg.filters.find((x) => x.col === i) : undefined;
       const attrs = `${axis ? ` axis="${axis}"` : ''}${data ? ' dataField="1"' : ''}${filter ? ' multipleItemSelectionAllowed="1"' : ''} showAll="0"`;
+      if (f.dateGroup) {
+        if (!axis && !slicerCols.includes(baseCol)) return `<pivotField${attrs}/>`;
+        const items = f.dateGroup.groupItems.map((_, k) => `<item x="${k}"/>`).join('');
+        return `<pivotField${attrs}><items count="${f.dateGroup.groupItems.length + 1}">${items}<item t="default"/></items></pivotField>`;
+      }
       // Champ d'un segment hors des axes : ses éléments sont décrits quand même (comme Excel).
       if (!f.items || (!axis && !slicerCols.includes(i))) return `<pivotField${attrs}/>`;
       const items = f.items.map((v, k) => `<item${filter && !filter.include.includes(labelOf(v)) ? ' h="1"' : ''} x="${k}"/>`).join('');
@@ -160,13 +296,14 @@ export function pivotTableXml(def: PivotDefinition, fields: FieldInfo[], cacheId
     })
     .join('');
   const list = (tag: string, xs: number[]) => (xs.length ? `<${tag} count="${xs.length}">${xs.map((x) => `<field x="${x}"/>`).join('')}</${tag}>` : '');
-  const colFields = [...cfg.columns, ...(cfg.values.length > 1 ? [-2] : [])];
+  const colFields = [...colAxisFields, ...(cfg.values.length > 1 ? [-2] : [])];
   const pages = cfg.filters.length ? `<pageFields count="${cfg.filters.length}">${cfg.filters.map((f) => `<pageField fld="${f.col}" hier="-1"/>`).join('')}</pageFields>` : '';
   const dataFields = cfg.values.length
     ? `<dataFields count="${cfg.values.length}">${cfg.values
         .map((v) => {
           const sub = FN_TO_XML[v.fn];
-          return `<dataField name="${escapeXml(`${FN_NAMES[v.fn]} ${fields[v.col]?.name ?? ''}`)}" fld="${v.col}"${sub ? ` subtotal="${sub}"` : ''} baseField="0" baseItem="0"/>`;
+          const showAttr = v.show && v.show !== 'normal' ? ` showDataAs="${v.show}" numFmtId="10"` : '';
+          return `<dataField name="${escapeXml(`${FN_NAMES[v.fn]} ${fields[v.col]?.name ?? ''}`)}" fld="${v.col}"${sub ? ` subtotal="${sub}"` : ''}${showAttr} baseField="0" baseItem="0"/>`;
         })
         .join('')}</dataFields>`
     : '';
@@ -174,9 +311,9 @@ export function pivotTableXml(def: PivotDefinition, fields: FieldInfo[], cacheId
   return (
     '<?xml version="1.0" encoding="UTF-8" standalone="yes"?>\n' +
     `<pivotTableDefinition xmlns="${NS}" name="${escapeXml(name)}" cacheId="${cacheId}" applyNumberFormats="0" applyBorderFormats="0" applyFontFormats="0" applyPatternFormats="0" applyAlignmentFormats="0" applyWidthHeightFormats="1" dataCaption="Valeurs" updatedVersion="6" minRefreshableVersion="3" useAutoFormatting="1" itemPrintTitles="1" createdVersion="6" indent="0" outline="1" outlineData="1" multipleFieldFilters="0">` +
-    `<location ref="${location}" firstHeaderRow="1" firstDataRow="${colFields.length ? 2 : 1}" firstDataCol="${Math.max(1, cfg.rows.length)}"${pageCounts}/>` +
+    `<location ref="${location}" firstHeaderRow="1" firstDataRow="${colFields.length ? 2 : 1}" firstDataCol="${Math.max(1, rowFields.length)}"${pageCounts}/>` +
     `<pivotFields count="${fields.length}">${pivotFields}</pivotFields>` +
-    list('rowFields', cfg.rows) +
+    list('rowFields', rowFields) +
     list('colFields', colFields) +
     pages +
     dataFields +
@@ -223,12 +360,13 @@ export async function writePivotTables(zip: JSZip, wb: IWorkbookData, items: Piv
     zip.file(defPath, cacheDefinitionXml(item.def, src.fields, src.rows, slicerCols.length ? pivotCacheIdExt(cacheId) : ''));
     zip.file(recPath, cacheRecordsXml(src.fields, src.rows));
     zip.file(tablePath, pivotTableXml(item.def, src.fields, cacheId, name, slicerCols));
+    const srcFields = src.fields.filter((f) => !f.isAdded);
     written.set(item.sheetPath, {
       name,
       pivotCacheId: cacheId,
-      items: src.fields.map((f) => f.items?.map(labelOf)),
-      fieldNames: src.fields.map((f) => f.name),
-      hidden: new Map(item.def.config.filters.map((f) => [f.col, new Set((src.fields[f.col]?.items ?? []).map(labelOf).filter((l) => !f.include.includes(l)))])),
+      items: srcFields.map((f) => f.items?.map(labelOf)),
+      fieldNames: srcFields.map((f) => f.name),
+      hidden: new Map(item.def.config.filters.map((f) => [f.col, new Set((srcFields[f.col]?.items ?? []).map(labelOf).filter((l) => !f.include.includes(l)))])),
     });
     await addRelationship(zip, defPath, REL.cacheRecords, `pivotCacheRecords${n}.xml`);
     await addRelationship(zip, tablePath, REL.cacheDefinition, `../pivotCache/pivotCacheDefinition${n}.xml`);
@@ -319,12 +457,52 @@ export async function readPivotTables(zip: JSZip): Promise<Map<string, PivotDefi
         const shared = /<(?:\w+:)?sharedItems\b[^>]*?(?:\/>|>[\s\S]*?<\/(?:\w+:)?sharedItems>)/.exec(b)?.[0] ?? '';
         return orderedItems(shared.replace(/^<(?:\w+:)?sharedItems\b[^>]*>/, ''));
       });
+      const fieldGroups = new Map<number, { base: number; par?: number; groupBy?: string }>();
+      fieldBlocks.forEach((b, idx) => {
+        const fg = /<(?:\w+:)?fieldGroup\b([^>]*)>([\s\S]*?)<\/(?:\w+:)?fieldGroup>/.exec(b);
+        if (!fg) return;
+        const base = /\bbase="(\d+)"/.exec(fg[1] ?? '')?.[1];
+        if (base === undefined) return;
+        const par = /\bpar="(\d+)"/.exec(fg[1] ?? '')?.[1];
+        const groupBy = /<(?:\w+:)?rangePr\b[^>]*\bgroupBy="([^"]+)"/.exec(fg[2] ?? '')?.[1];
+        fieldGroups.set(idx, { base: Number(base), par: par !== undefined ? Number(par) : undefined, groupBy });
+      });
+      const dateGroups: PivotDateGroup[] = [];
+      for (const [idx, fg] of fieldGroups) {
+        if (fg.base !== idx) continue;
+        const chain: number[] = [];
+        const seen = new Set<number>();
+        let cur: number | undefined = idx;
+        while (cur !== undefined && !seen.has(cur)) {
+          seen.add(cur);
+          chain.push(cur);
+          cur = fieldGroups.get(cur)?.par;
+        }
+        const units = chain
+          .reverse()
+          .map((c) => fieldGroups.get(c)?.groupBy)
+          .filter((u): u is PivotDateUnit => u === 'years' || u === 'quarters' || u === 'months' || u === 'days');
+        if (units.length) dateGroups.push({ col: idx, units });
+      }
       const pivotFields = arr(((table.pivotFields as Xml | undefined)?.pivotField) as Xml | Xml[] | undefined);
       const fieldsOf = (node: unknown) => arr(((node as Xml | undefined)?.field) as Xml | Xml[] | undefined).map((f) => Number(f.x)).filter((x) => x >= 0);
+      const mapFieldIdx = (x: number) => fieldGroups.get(x)?.base ?? x;
+      const dedup = (xs: number[]) => {
+        const res: number[] = [];
+        for (const x of xs) if (!res.includes(x)) res.push(x);
+        return res;
+      };
       const config: PivotConfig = {
-        rows: fieldsOf(table.rowFields),
-        columns: fieldsOf(table.colFields),
-        values: arr(((table.dataFields as Xml | undefined)?.dataField) as Xml | Xml[] | undefined).map((d) => ({ col: Number(d.fld), fn: XML_TO_FN[String(d.subtotal ?? 'sum')] ?? 'sum' })),
+        rows: dedup(fieldsOf(table.rowFields).map(mapFieldIdx)),
+        columns: dedup(fieldsOf(table.colFields).map(mapFieldIdx)),
+        values: arr(((table.dataFields as Xml | undefined)?.dataField) as Xml | Xml[] | undefined).map((d) => {
+          const show = d.showDataAs ? SHOW_FROM_XML[String(d.showDataAs)] : undefined;
+          return {
+            col: Number(d.fld),
+            fn: XML_TO_FN[String(d.subtotal ?? 'sum')] ?? 'sum',
+            ...(show ? { show } : {}),
+          };
+        }),
         filters: arr(((table.pageFields as Xml | undefined)?.pageField) as Xml | Xml[] | undefined).map((p) => {
           const col = Number(p.fld);
           const shared = items[col] ?? [];
@@ -335,6 +513,7 @@ export async function readPivotTables(zip: JSZip): Promise<Map<string, PivotDefi
           );
           return { col, include: shared.filter((_, k) => !hidden.has(k)).map(labelOf) };
         }),
+        ...(dateGroups.length ? { dateGroups } : {}),
       };
       const loc = rangeFromA1(String(((table.location as Xml | undefined)?.ref) ?? 'A3'));
       const def: PivotDefinition = {

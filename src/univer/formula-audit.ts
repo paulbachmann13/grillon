@@ -3,7 +3,8 @@
  * Les sous-expressions sont calculées par le moteur d'Univer (executeFormulas), dans le contexte de
  * la cellule évaluée.
  */
-import type { FUniver } from '@univerjs/presets';
+import { INTERCEPTOR_POINT, SheetInterceptorService } from '@univerjs/preset-sheets-core';
+import { InterceptorEffectEnum, type FUniver } from '@univerjs/presets';
 import type { FWorkbook, FWorksheet } from '@univerjs/sheets/facade';
 import { nextStep } from '../data/evaluate-formula';
 import { FORMULA_ERRORS, formulaLiteral, frenchError, isErrorValue, numberFromText, TEXT_NUMBER, type ErrorInfo } from '../data/formula-errors';
@@ -125,6 +126,35 @@ function ignore(ws: FWorksheet, row: number, col: number): void {
   const grillon = { ...(custom[GRILLON_CUSTOM_KEY] ?? {}) };
   grillon.ignoredErrors = [...new Set([...(grillon.ignoredErrors ?? []), `${row},${col}`])];
   ws.setCustomMetadata({ ...custom, [GRILLON_CUSTOM_KEY]: grillon });
+  (ws as unknown as { refreshCanvas?(): void }).refreshCanvas?.();
+}
+
+/** Triangle vert d'Excel (coin haut gauche), comme celui qu'Univer pose déjà sur les erreurs de formule. */
+const TEXT_NUMBER_MARK = { tl: { size: 6, color: '#409f11' } };
+const installedMarks = new WeakSet<object>();
+
+/** Nombres stockés sous forme de texte : triangle vert sur la grille (sauf cellules « ignorées »). */
+export function installTextNumberMarks(api: FUniver): void {
+  if (installedMarks.has(api)) return;
+  installedMarks.add(api);
+  const injector = (api as unknown as { _injector: { get<T>(id: unknown): T } })._injector;
+  // La liste des cellules ignorées change rarement : on la relit seulement quand le tableau change.
+  let lastList: string[] | undefined;
+  let lastSet = new Set<string>();
+  injector.get<SheetInterceptorService>(SheetInterceptorService).intercept(INTERCEPTOR_POINT.CELL_CONTENT, {
+    effect: InterceptorEffectEnum.Style,
+    priority: 9,
+    handler: (cell, location, next) => {
+      if (!cell || cell.f || cell.si || cell.t !== 1 || typeof cell.v !== 'string' || numberFromText(cell.v) === null) return next(cell);
+      const list = ((location.worksheet.getCustomMetadata() ?? {}) as Custom)[GRILLON_CUSTOM_KEY]?.ignoredErrors;
+      if (list !== lastList) {
+        lastList = list;
+        lastSet = new Set(list ?? []);
+      }
+      if (lastSet.has(`${location.row},${location.col}`)) return next(cell);
+      return next({ ...cell, markers: { ...cell.markers, ...TEXT_NUMBER_MARK } });
+    },
+  });
 }
 
 /** Cellules en erreur et nombres stockés sous forme de texte, en partant de la cellule active. */

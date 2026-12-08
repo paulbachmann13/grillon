@@ -2,7 +2,7 @@
 
 Grillon est fait avec des composants libres et gratuits. Leurs licences s'appliquent à leur code ; le texte complet
 de chaque licence est dans le paquet correspondant (`node_modules/<paquet>/LICENSE`) et sur sa page npm.
-Aucun paquet payant (`@univerjs-pro/*`) n'est utilisé. JSZip est utilisé sous licence MIT (au choix MIT ou GPL-3.0).
+Aucun paquet payant (`@univerjs-pro/*`) n'est utilisé. JSZip est utilisé sous licence MIT (au choix MIT ou GPL-3.0). SheetJS (paquet `xlsx`, édition communautaire, Apache-2.0) vient de son site officiel (cdn.sheetjs.com) : la version publiée sur npm est ancienne.
 
 Grillon est un tableur compatible avec les fichiers Excel ; il n'est ni affilié à Microsoft ni approuvé par Microsoft.
 Excel est une marque de Microsoft Corporation.
@@ -37,6 +37,7 @@ Excel est une marque de Microsoft Corporation.
 | react | 18.3.1 | MIT |
 | react-dom | 18.3.1 | MIT |
 | rxjs | 7.8.2 | Apache-2.0 |
+| xlsx | 0.20.3 | Apache-2.0 |
 
 ## Application Mac
 
