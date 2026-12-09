@@ -2,6 +2,16 @@
 
 Format inspiré de [Keep a Changelog](https://keepachangelog.com/fr/1.1.0/).
 
+## [1.17.2] — 2026-12-09
+
+### Modifié
+
+- La fenêtre « Historique des versions » n'a plus qu'un seul bouton « Fermer » (il y en avait deux).
+
+### Ajouté
+
+- Dans l'application Mac, un bouton « Rechercher les mises à jour… » sous le titre de l'historique des versions, au cas où la mise à jour ne serait pas détectée toute seule.
+
 ## [1.17.1] — 2026-12-09
 
 ### Corrigé

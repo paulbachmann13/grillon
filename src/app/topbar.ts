@@ -73,7 +73,7 @@ export class Topbar {
       ...(isTauri() ? [{ id: 'update', label: t('update.check'), run: () => doc.checkForUpdates(false) }] : []),
       { id: 'ask-claude', label: t('askClaude.button'), run: () => doc.askClaude(), separatorBefore: true },
       { id: 'paste-reply', label: t('askClaude.paste'), run: () => doc.pasteClaudeReply() },
-      { id: 'whats-new', label: t('whatsNew.menu'), run: () => showHistory() },
+      { id: 'whats-new', label: t('whatsNew.menu'), run: () => showHistory(() => doc.checkForUpdates(false)) },
     ];
     for (const item of items) {
       if (item.separatorBefore) {

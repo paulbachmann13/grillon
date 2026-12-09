@@ -126,7 +126,7 @@ export class StartScreen {
     version.type = 'button';
     version.title = t('whatsNew.link');
     version.dataset.testid = 'start-version';
-    version.addEventListener('click', () => void showHistory());
+    version.addEventListener('click', () => void showHistory(() => this.actions.checkUpdates()));
     this.nav.append(version);
   }
 
@@ -272,7 +272,7 @@ export class StartScreen {
     const history = el('button', 'g-start-button', t('whatsNew.link'));
     history.type = 'button';
     history.dataset.testid = 'setting-history';
-    history.addEventListener('click', () => void showHistory());
+    history.addEventListener('click', () => void showHistory(() => this.actions.checkUpdates()));
     about.append(el('h2', undefined, t('home.settings.about')), el('p', undefined, t('home.version', { version: appVersion() })), el('p', 'g-start-sub', t('home.settings.aboutText')), history);
     pane.append(about);
     return pane;

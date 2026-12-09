@@ -15,8 +15,21 @@ test('Fichier → Nouveautés : l’historique des versions, de la plus récente
   // Les notes sont du texte, jamais du HTML.
   expect(await dialog.locator('.g-notes script, .g-notes img').count()).toBe(0);
   await expect(dialog.locator('.g-release').first().locator('ul li').first()).toBeVisible();
-  await dialog.getByRole('button', { name: 'Fermer' }).first().click();
+  // Un seul bouton pour fermer ; pas de recherche de mises à jour dans le navigateur (elles s'y font toutes seules).
+  await expect(dialog.getByRole('button', { name: 'Fermer' })).toHaveCount(1);
+  await expect(dialog.getByTestId('history-check-updates')).toHaveCount(0);
+  await dialog.getByRole('button', { name: 'Fermer' }).click();
   await expect(dialog).toBeHidden();
+});
+
+test('application Mac : un bouton « Rechercher les mises à jour » sous l’historique des versions', async ({ page }) => {
+  await gotoApp(page);
+  await page.evaluate(() => ((window as unknown as { __TAURI_INTERNALS__: object }).__TAURI_INTERNALS__ = {}));
+  await page.getByRole('button', { name: 'Fichier' }).click();
+  await page.getByText('Nouveautés et historique des versions…').click();
+  const dialog = page.getByTestId('dialog-history');
+  await expect(dialog.getByTestId('history-check-updates')).toHaveText('Rechercher les mises à jour…');
+  await expect(dialog.getByRole('button', { name: 'Fermer' })).toHaveCount(1);
 });
 
 test('après une mise à jour : ce qui a changé est raconté une seule fois', async ({ page }) => {

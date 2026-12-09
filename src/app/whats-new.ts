@@ -8,6 +8,7 @@ import { t } from '../i18n';
 import { loadDrafts } from '../storage/autosave';
 import { loadRecent } from '../storage/recent';
 import { openDialog } from '../ui/dialog';
+import { isTauri } from '../io/tauri-files';
 import { appVersion } from './version';
 
 const STORAGE_KEY = 'grillon-last-version';
@@ -105,13 +106,33 @@ function listElement(releases: ReleaseNotes[], hint?: string): HTMLElement {
   return body;
 }
 
-/** Historique complet des versions. */
-export async function showHistory(): Promise<void> {
+/**
+ * Historique complet des versions. Avec `checkUpdates` (application Mac), un bouton « Rechercher les mises à jour »
+ * sous le texte d'introduction : au cas où la vérification discrète du démarrage n'aurait rien vu.
+ */
+export async function showHistory(checkUpdates?: () => void | Promise<void>): Promise<void> {
+  const body = listElement(all(), t('whatsNew.historyHint'));
+  if (checkUpdates && isTauri()) {
+    const check = document.createElement('button');
+    check.type = 'button';
+    check.className = 'g-start-button g-history-update';
+    check.dataset.testid = 'history-check-updates';
+    check.textContent = t('update.check');
+    check.addEventListener('click', async () => {
+      check.disabled = true;
+      try {
+        await checkUpdates();
+      } finally {
+        check.disabled = false;
+      }
+    });
+    body.querySelector('p.g-start-sub')?.after(check);
+  }
   await openDialog({
     title: t('whatsNew.historyTitle'),
-    body: listElement(all(), t('whatsNew.historyHint')),
+    body,
     okLabel: t('whatsNew.close'),
-    cancelLabel: t('whatsNew.close'),
+    hideCancel: true,
     onOk: () => undefined,
     wide: true,
     testId: 'dialog-history',

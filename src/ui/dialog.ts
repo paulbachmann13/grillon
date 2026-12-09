@@ -9,6 +9,8 @@ export interface DialogOptions {
   body: HTMLElement;
   okLabel?: string;
   cancelLabel?: string;
+  /** Un seul bouton (celui de validation) : pour les fenêtres d'information, où « Fermer » n'a pas d'alternative. */
+  hideCancel?: boolean;
   /** Renvoie false (ou un message d'erreur) pour garder la boîte ouverte. */
   onOk: () => boolean | string | void | Promise<boolean | string | void>;
   testId?: string;
@@ -40,7 +42,8 @@ export function openDialog(opts: DialogOptions): Promise<boolean> {
     actions.className = 'g-dialog-actions';
     const ok = button(opts.okLabel ?? t('dialog.ok'), 'primary');
     const cancel = button(opts.cancelLabel ?? t('dialog.cancel'));
-    actions.append(cancel, ok);
+    if (opts.hideCancel) actions.append(ok);
+    else actions.append(cancel, ok);
     dialog.append(title, opts.body, error, actions);
     backdrop.append(dialog);
     document.body.append(backdrop);
