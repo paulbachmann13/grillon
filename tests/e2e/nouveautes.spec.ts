@@ -21,14 +21,14 @@ test('Fichier → Nouveautés : l’historique des versions, de la plus récente
 
 test('après une mise à jour : ce qui a changé est raconté une seule fois', async ({ page }) => {
   await gotoApp(page);
-  await page.evaluate(() => localStorage.setItem('grillon-last-version', '1.13.0'));
+  await page.evaluate(() => localStorage.setItem('grillon-last-version', '1.15.0'));
   await page.evaluate(`void window.grillon.showWhatsNewIfUpdated(); 0`);
   const dialog = page.getByTestId('dialog-whats-new');
   await expect(dialog).toBeVisible();
-  await expect(dialog.locator('h2')).toContainText('Nouveautés de Grillon depuis la version 1.13.0');
+  await expect(dialog.locator('h2')).toContainText('Nouveautés de Grillon depuis la version 1.15.0');
   const shown = await dialog.locator('.g-release h3').allTextContents();
-  expect(shown.some((v) => v.includes('1.14.4'))).toBe(true);
-  expect(shown.some((v) => v.includes('1.13.0'))).toBe(false);
+  expect(shown.some((v) => v.includes('1.15.1'))).toBe(true);
+  expect(shown.some((v) => v.includes('1.15.0'))).toBe(false);
   await dialog.getByRole('button', { name: 'Compris' }).click();
   await expect(dialog).toBeHidden();
   // Déjà racontée : plus de fenêtre.

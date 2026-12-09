@@ -49,6 +49,8 @@ export function setupUniver(container: HTMLElement): FUniver {
         container,
         // Ruban en grille : groupes sur deux rangées, comme le ruban d'Excel.
         ribbonType: 'grid',
+        // Comme Excel : une flèche au bord de la feuille ne renvoie pas de l'autre côté.
+        sheets: { allowArrowKeyWrapOnSheetBoundary: false },
         formula: { function: CUSTOM_FUNCTIONS as never, description: CUSTOM_FUNCTION_DESCRIPTIONS },
         workerURL: new Worker(new URL('./worker.ts', import.meta.url), { type: 'module' }),
       }),

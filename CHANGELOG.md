@@ -2,6 +2,12 @@
 
 Format inspiré de [Keep a Changelog](https://keepachangelog.com/fr/1.1.0/).
 
+## [1.17.1] — 2026-12-09
+
+### Corrigé
+
+- Les flèches du clavier s'arrêtent maintenant au bord de la feuille, comme dans Excel : en appuyant sur la flèche gauche dans la colonne A, on ne se retrouve plus tout à droite de la feuille (idem vers le haut en ligne 1).
+
 ## [1.17.0] — 2026-12-08
 
 ### Ajouté
