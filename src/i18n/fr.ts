@@ -238,6 +238,8 @@ export const fr = {
       advancedFilters: 'des filtres par couleur, « 10 premiers » ou de dates (le filtre lui-même est gardé)',
       extraPivots: 'plusieurs tableaux croisés sur une même feuille (seul le premier reste un tableau croisé)',
       excelTimelines: 'des chronologies d’Excel',
+      inputMessages: 'les bulles d’aide qui apparaissent en cliquant sur certaines cases',
+      externalLinks: 'des liens vers d’autres classeurs',
     },
   },
   askClaude: {

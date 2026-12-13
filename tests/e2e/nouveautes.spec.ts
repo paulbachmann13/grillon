@@ -1,4 +1,5 @@
 import { expect, test } from '@playwright/test';
+import pkg from '../../package.json' with { type: 'json' };
 import { gotoApp } from './helpers';
 
 
@@ -40,7 +41,8 @@ test('après une mise à jour : ce qui a changé est raconté une seule fois', a
   await expect(dialog).toBeVisible();
   await expect(dialog.locator('h2')).toContainText('Nouveautés de Grillon depuis la version 1.15.0');
   const shown = await dialog.locator('.g-release h3').allTextContents();
-  expect(shown.some((v) => v.includes('1.15.1'))).toBe(true);
+  // La fenêtre n'en montre que les dernières : on vérifie la version en cours, pas une ancienne précise.
+  expect(shown[0]).toContain(pkg.version);
   expect(shown.some((v) => v.includes('1.15.0'))).toBe(false);
   await dialog.getByRole('button', { name: 'Compris' }).click();
   await expect(dialog).toBeHidden();

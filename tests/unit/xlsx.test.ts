@@ -42,6 +42,8 @@ describe('import xlsx — styles', () => {
     expect(body.textRuns).toEqual([
       { st: 0, ed: 5, ts: { ff: 'Calibri', fs: 12, bl: 1 } },
       { st: 5, ed: 10, ts: { ff: 'Calibri', fs: 12, cl: { rgb: '#FF0000' } } },
+      // Le morceau sans police reprend celle de la cellule.
+      { st: 10, ed: 25, ts: { ff: 'Calibri', fs: 11, cl: { rgb: '#000000' } } },
     ]);
   });
 });

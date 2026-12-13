@@ -27,7 +27,8 @@ function pickFont(s: IStyleData | null): IStyleData | undefined {
   return Object.keys(out).length ? out : undefined;
 }
 
-export function richTextToDocument(runs: ExcelJS.RichText[], theme: string[]): CellDocument {
+/** `cellFont` : police de la cellule, reprise par les morceaux qui n'en précisent pas (comme Excel). */
+export function richTextToDocument(runs: ExcelJS.RichText[], theme: string[], cellFont?: Partial<ExcelJS.Font>): CellDocument {
   let dataStream = '';
   const textRuns: TextRun[] = [];
   const paragraphs: { startIndex: number }[] = [];
@@ -40,7 +41,7 @@ export function richTextToDocument(runs: ExcelJS.RichText[], theme: string[]): C
         dataStream += '\r';
       } else dataStream += ch;
     }
-    const ts = pickFont(styleToUniver({ font: run.font }, theme));
+    const ts = pickFont(styleToUniver({ font: run.font ?? cellFont }, theme));
     if (ts && dataStream.length > st) textRuns.push({ st, ed: dataStream.length, ts });
   }
   paragraphs.push({ startIndex: dataStream.length });

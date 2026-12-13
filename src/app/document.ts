@@ -11,6 +11,7 @@ import type { LossKind } from '../io/xlsx/losses';
 import { EXCEL_COLUMN_PX, EXCEL_ROW_PX, installExcelSheetDefaults, installFrenchDisplay } from '../univer/french-display';
 import { installFrenchFormulas } from '../univer/french-formulas';
 import { installFrenchEntry } from '../univer/french-entry';
+import { installTableAnchor } from '../univer/table-anchor';
 import { installFormulaBarArrows } from '../univer/formula-arrows';
 import { installSortFormulas } from '../univer/sort-formulas';
 import { installSortUi } from '../univer/sort-ui';
@@ -111,6 +112,7 @@ export class DocumentController {
       installSortUi(this.api);
       installTextOverflow(this.api);
       installTextNumberMarks(this.api);
+      installTableAnchor(this.api);
       // Feuilles protégées : la protection est réappliquée une fois le classeur prêt.
       setTimeout(() => void applyStoredProtection(this.api), 0);
       if (!this.ribbonReady) {

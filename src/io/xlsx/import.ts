@@ -66,18 +66,43 @@ class StyleRegistry {
     const cached = this.cache.get(style);
     if (cached !== undefined) return cached;
     const u = styleToUniver(style, this.theme);
-    let id: string | null = null;
-    if (u) {
-      const key = JSON.stringify(u);
-      id = this.byKey.get(key) ?? null;
-      if (!id) {
-        id = `s${this.byKey.size + 1}`;
-        this.byKey.set(key, id);
-        this.styles[id] = u;
-      }
-    }
+    const id = u ? this.idForStyle(u) : null;
     this.cache.set(style, id);
     return id;
+  }
+
+  idForStyle(u: IStyleData): string {
+    const key = JSON.stringify(u);
+    let id = this.byKey.get(key);
+    if (!id) {
+      id = `s${this.byKey.size + 1}`;
+      this.byKey.set(key, id);
+      this.styles[id] = u;
+    }
+    return id;
+  }
+}
+
+/** Fond assez clair pour du texte noir (luminance perçue). */
+function isLight(rgb: unknown): boolean {
+  const m = /^#?([0-9a-f]{2})([0-9a-f]{2})([0-9a-f]{2})$/i.exec(String(rgb ?? ''));
+  return !!m && 0.299 * parseInt(m[1], 16) + 0.587 * parseInt(m[2], 16) + 0.114 * parseInt(m[3], 16) > 150;
+}
+
+/**
+ * En-tête de tableau avec son propre fond et une police sans couleur : sur un fond clair, Excel
+ * l'écrit en noir alors qu'Univer y poserait le texte blanc du style de tableau (illisible).
+ */
+function keepHeaderTextDark(sheet: Partial<IWorksheetData>, tables: { range: IRange; options: { showHeader?: boolean } }[], registry: StyleRegistry): void {
+  for (const { range, options } of tables) {
+    if (options.showHeader === false) continue;
+    const row = sheet.cellData?.[range.startRow];
+    for (let c = range.startColumn; c <= range.endColumn; c++) {
+      const cell = row?.[c];
+      if (!cell || typeof cell.s !== 'string') continue;
+      const style = registry.styles[cell.s];
+      if (style?.bg && !style.cl && isLight(style.bg.rgb)) cell.s = registry.idForStyle({ ...style, cl: { rgb: '#000000' } });
+    }
   }
 }
 
@@ -125,7 +150,7 @@ function convertCell(cell: ExcelJS.Cell, registry: StyleRegistry): ICellData | n
     if (conv) Object.assign(out, conv);
     // Texte enrichi : on garde les styles de chaque morceau dans un document Univer.
     const rich = value && typeof value === 'object' && 'richText' in value ? value.richText : undefined;
-    if (rich?.length && rich.some((r) => r.font && Object.keys(r.font).length)) out.p = richTextToDocument(rich, registry.theme);
+    if (rich?.length && rich.some((r) => r.font && Object.keys(r.font).length)) out.p = richTextToDocument(rich, registry.theme, cell.font);
   }
   const hyperlink = cell.hyperlink;
   if (hyperlink) out.custom = { link: hyperlink };
@@ -406,6 +431,7 @@ export function workbookToUniver(
     const synthetic = new Set(slicers.syntheticTables.filter((t) => t.sheet === ws.name).map((t) => t.ref));
     const sheetTables = extra?.tables.filter((t) => !synthetic.has(rangeToA1(t.range))) ?? [];
     if (sheetTables.length) tables[sheet.id] = { tables: sheetTables, tableFilteredOutRows: [] };
+    keepHeaderTextDark(sheet, sheetTables, registry);
     if (extra?.charts.length) drawings[sheet.id] = chartsToDrawingResource(unitId, sheet.id, sheet, extra.charts);
     if (extra?.rowBreaks.length || extra?.colBreaks.length) {
       const custom = (sheet.custom ?? {}) as { grillon?: { page?: PageSetup } & Record<string, unknown> };

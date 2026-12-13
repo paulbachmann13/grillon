@@ -19,6 +19,7 @@ export interface UniverDvRule {
   formula2?: string;
   allowBlank?: boolean;
   showDropDown?: boolean;
+  renderMode?: number;
   showErrorMessage?: boolean;
   error?: string;
   errorStyle?: number;
@@ -123,12 +124,12 @@ function toUniver(raw: RawDv, sheetId: string, sqref: string): UniverDvRule | nu
   if (type === 'list') {
     const items = f1 !== undefined ? parseLiteralList(decodeXmlEntities(f1)) : null;
     if (items) rule.formula1 = JSON.stringify(items);
-    else if (f1) {
-      rule.formula1 = `=${decodeXmlEntities(f1)}`;
-      rule.formula2 = '1';
-    }
+    // Surtout pas de formula2 : pour Univer c'est la liste des couleurs des pastilles (un « 1 » rendait le 1er choix noir).
+    else if (f1) rule.formula1 = `=${decodeXmlEntities(f1)}`;
     // Attention : dans OOXML, showDropDown="1" signifie… masquer la flèche.
     rule.showDropDown = !truthy(raw.showDropDown);
+    // Comme Excel : le texte de la cellule tel quel et une flèche, pas de pastille (DataValidationRenderMode : 1 flèche, 0 texte).
+    rule.renderMode = rule.showDropDown ? 1 : 0;
   } else {
     rule.operator = raw.operator ?? 'between';
     const conv = (f: string) => (type === 'custom' ? `=${decodeXmlEntities(f)}` : type === 'date' ? serialToIso(decodeXmlEntities(f)) : decodeXmlEntities(f));

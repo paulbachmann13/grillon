@@ -2,6 +2,22 @@
 
 Format inspiré de [Keep a Changelog](https://keepachangelog.com/fr/1.1.0/).
 
+## [1.17.3] — 2026-12-13
+
+### Corrigé
+
+Des fichiers Excel s'ouvrent plus fidèlement :
+
+- Les listes déroulantes ne s'affichent plus en noir (le premier choix d'une liste était illisible). Comme dans Excel, on voit le texte de la case et une petite flèche.
+- Les dates « automatiques » d'Excel s'affichent en jj/mm/aaaa, et non plus à l'américaine.
+- L'en-tête coloré d'un tableau reste écrit en noir quand le fichier le demande, au lieu d'un texte blanc illisible.
+- Une note écrite en petits caractères garde sa taille, même quand une partie est mise en gras ou soulignée.
+
+### Modifié
+
+- L'étiquette bleue d'un tableau (son nom et son menu) n'apparaît que lorsqu'on clique dans le tableau : elle ne cache plus le titre au-dessus.
+- Avant d'écraser un fichier, Grillon prévient aussi si des bulles d'aide ou des liens vers d'autres classeurs seraient perdus.
+
 ## [1.17.2] — 2026-12-09
 
 ### Modifié

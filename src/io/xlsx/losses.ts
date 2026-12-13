@@ -12,7 +12,9 @@ export type LossKind =
   | 'formulaNames'
   | 'advancedFilters'
   | 'extraPivots'
-  | 'excelTimelines';
+  | 'excelTimelines'
+  | 'inputMessages'
+  | 'externalLinks';
 
 const ORDER: LossKind[] = [
   'macros',
@@ -23,6 +25,8 @@ const ORDER: LossKind[] = [
   'advancedFilters',
   'extraPivots',
   'excelTimelines',
+  'inputMessages',
+  'externalLinks',
 ];
 
 // Coordonnée d'une zone : cellule (A1), plage de cellules (A1:B2), colonnes (A:B) ou lignes (1:2).
@@ -164,6 +168,22 @@ export async function detectLosses(data: ArrayBuffer | Uint8Array): Promise<Loss
     // 8. Chronologies Excel
     if (fileEntries.some((e) => /^xl\/(timelines|timelinecaches)\/[^/]+\.xml$/i.test(e.path))) {
       detected.add('excelTimelines');
+    }
+
+    // 9. Bulles d'aide seules (validation « Tout » avec un message) : Grillon ne garde que les messages des vraies règles.
+    for (const { file } of worksheetEntries) {
+      const xml = await file.async('string');
+      const tags = xml.match(/<(?:\w+:)?dataValidation\b[^>]*>/g) ?? [];
+      const shown = (tag: string) => /\sshowInputMessage\s*=\s*["'](?:1|true)["']/.test(tag) && /\sprompt(?:Title)?\s*=\s*["'][^"']/.test(tag);
+      if (tags.some((tag) => shown(tag) && !/\stype\s*=\s*["'](?!none["'])/.test(tag))) {
+        detected.add('inputMessages');
+        break;
+      }
+    }
+
+    // 10. Liens vers d'autres classeurs
+    if (fileEntries.some((e) => /^xl\/externalLinks\/[^/]+\.xml$/i.test(e.path))) {
+      detected.add('externalLinks');
     }
 
     return ORDER.filter((kind) => detected.has(kind));

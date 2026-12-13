@@ -96,6 +96,12 @@ function borderFromUniver(b: IBorderStyleData | null | undefined | void): Partia
 }
 
 /** Style ExcelJS → IStyleData Univer (null si rien à garder). */
+/**
+ * Formats de date « du système » d'Excel (numéros 14 et 22 du fichier), qu'ExcelJS rend à l'américaine :
+ * Excel en français les affiche jj/mm/aaaa.
+ */
+const LOCALE_FORMATS: Record<string, string> = { 'mm-dd-yy': 'dd/mm/yyyy', 'm/d/yy "h":mm': 'dd/mm/yyyy hh:mm' };
+
 export function styleToUniver(style: Partial<Style> | undefined, theme: string[]): IStyleData | null {
   if (!style) return null;
   const out: IStyleData = {};
@@ -155,7 +161,7 @@ export function styleToUniver(style: Partial<Style> | undefined, theme: string[]
     if (al.indent) out.pd = { l: al.indent * 9 };
   }
 
-  if (style.numFmt && style.numFmt !== 'General') out.n = { pattern: style.numFmt };
+  if (style.numFmt && style.numFmt !== 'General') out.n = { pattern: LOCALE_FORMATS[style.numFmt] ?? style.numFmt };
 
   return Object.keys(out).length ? out : null;
 }

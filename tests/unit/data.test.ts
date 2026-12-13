@@ -51,7 +51,7 @@ describe('validation de données, filtres, tableaux — import', () => {
     expect(byCol(2)).toMatchObject({ type: 'whole', operator: 'between', formula1: '0', formula2: '1000', showInputMessage: true, prompt: 'Entier entre 0 et 1000', errorStyle: 2 });
     expect(byCol(3)).toMatchObject({ type: 'date', operator: 'greaterThanOrEqual', formula1: '2026-01-01' });
     expect(byCol(4)).toMatchObject({ type: 'textLength', operator: 'lessThanOrEqual', formula1: '5' });
-    expect(byCol(5)).toMatchObject({ type: 'list', formula1: '=$H$1:$H$3', formula2: '1' });
+    expect(byCol(5)).toMatchObject({ type: 'list', formula1: '=$H$1:$H$3' });
     expect(byCol(0)).toMatchObject({ type: 'custom', formula1: '=LEN(A2)>3' });
     expect(byCol(9)).toMatchObject({ type: 'decimal', ranges: [{ startRow: 0, endRow: 1048575, startColumn: 9, endColumn: 9 }] });
   });
