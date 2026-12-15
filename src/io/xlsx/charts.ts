@@ -213,7 +213,10 @@ function parseSeries(ser: Xml, type: ChartType, palette: string[], idx: number, 
   };
   if (!s.categoriesRef) delete s.categoriesRef;
   const nameRef = refOf(tx);
-  if (nameRef) s.nameRef = nameRef;
+  // Nom écrit entre guillemets plutôt que pris dans une cellule (LibreOffice : <c:f>"T_CEM (gaz)"</c:f>).
+  const quoted = /^"((?:[^"]|"")*)"$/.exec(nameRef ?? '');
+  if (quoted) s.name = quoted[1]!.replace(/""/g, '"');
+  else if (nameRef) s.nameRef = nameRef;
   else if (literalOf(tx)) s.name = literalOf(tx);
   if (type === 'bubble') {
     const sizes = refOf(ser.bubbleSize);

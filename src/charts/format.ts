@@ -3,6 +3,8 @@
  * 0, 0.00, #,##0, 0%, 0.0E+00, textes entre guillemets, [$€-40C]… Rendu à la française
  * (virgule décimale, espace insécable comme séparateur de milliers).
  */
+import { numfmt } from '@univerjs/core';
+
 const NBSP = ' ';
 
 /** Nombre au format Standard, à la française (comme les cellules). */
@@ -40,6 +42,14 @@ export function formatNumberPattern(value: number, pattern?: string): string {
   if (p.includes('%')) n *= 100;
 
   const core = /[#0?][#0?,]*(?:\.[0#?]+)?(?:E[+-]0+)?/i.exec(p);
+  // Format de date ou d'heure (hh:mm, jj/mm/aaaa…) : le même moteur que les cellules.
+  if (!core && /[dmyhs]/i.test(p.replace(/\u0000(\d+)\u0000/g, ''))) {
+    try {
+      return numfmt.format(pattern, value, { locale: 'fr' });
+    } catch {
+      /* format inconnu : texte tel quel, ci-dessous */
+    }
+  }
   if (!core) return p.replace(/\u0000(\d+)\u0000/g, (_, i: string) => literals[Number(i)]!);
   const [numberPart, expPart] = core[0].split(/E/i) as [string, string | undefined];
   const [intPattern = '', decPattern = ''] = numberPart.split('.');

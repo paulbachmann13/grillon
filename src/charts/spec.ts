@@ -310,7 +310,7 @@ function labelOption(dl: DataLabelsSpec | undefined, ctx: LabelCtx): Record<stri
   };
 }
 
-function axisOption(a: AxisSpec | undefined, o: { title?: string; kind: 'value' | 'category'; text: string; grid: string; fontSize: number; position?: string; defaultGrid: boolean; percentFormat?: boolean; data?: string[] }): Record<string, unknown> {
+function axisOption(a: AxisSpec | undefined, o: { title?: string; kind: 'value' | 'category'; text: string; grid: string; fontSize: number; position?: string; defaultGrid: boolean; percentFormat?: boolean; data?: string[]; nameGap?: number }): Record<string, unknown> {
   const isValue = o.kind === 'value';
   const gridMajor = a?.gridMajor ?? o.defaultGrid;
   const ticks = a?.ticks ?? 'out';
@@ -320,7 +320,8 @@ function axisOption(a: AxisSpec | undefined, o: { title?: string; kind: 'value' 
     data: o.data,
     name: o.title,
     nameLocation: 'middle',
-    nameGap: isValue ? 44 : 30,
+    // Titre d'un axe horizontal : juste sous les graduations (44 px, c'est pour l'axe vertical, plus large).
+    nameGap: o.nameGap ?? (isValue && o.position !== 'bottom' && o.position !== 'top' ? 44 : 30),
     nameTextStyle: { color: o.text, fontSize: o.fontSize },
     position: o.position,
     show: !a?.hidden,
@@ -487,10 +488,12 @@ export function buildEChartsOption(spec: ChartSpec, series: ResolvedSeries[], da
         };
   const top = spec.title && !spec.titleOverlay ? fontSize + 34 : 16;
   const gridBox = (secondary: boolean) => ({
-    left: 16 + (legendPos === 'left' && !spec.legendOverlay ? 90 : 0),
+    // Place à gauche pour le titre de l'axe vertical (hors de la grille, à côté des graduations).
+    left: 16 + (legendPos === 'left' && !spec.legendOverlay ? 90 : 0) + ((spec.type === 'bar' ? spec.xAxisTitle : spec.yAxisTitle) ? fontSize + 16 : 0),
     right: (secondary ? 24 : 16) + (legendPos === 'right' && !spec.legendOverlay ? 90 : 0),
     top: top + (legendPos === 'top' && !spec.legendOverlay ? 28 : 0),
-    bottom: 12 + (legendPos === 'bottom' && !spec.legendOverlay ? 30 : 0),
+    // Place pour le titre de l'axe du bas (hors de la grille) : sinon la légende le recouvre.
+    bottom: 12 + (legendPos === 'bottom' && !spec.legendOverlay ? 30 : 0) + ((spec.type === 'bar' ? spec.yAxisTitle : spec.xAxisTitle) ? fontSize + 10 : 0),
     containLabel: true,
   });
 
@@ -563,8 +566,12 @@ export function buildEChartsOption(spec: ChartSpec, series: ResolvedSeries[], da
   const percent = grouping === 'percent';
   // Total par catégorie (graphiques 100 % empilés).
   const totals = categories.map((_, k) => series.reduce((sum, s) => sum + Math.abs(s.values[k] ?? 0), 0));
+  // Titre de l'axe vertical : au-delà des graduations, même quand les nombres sont longs (100 000…).
+  const yValues = series.filter((s) => !s.spec.secondaryAxis).flatMap((s) => s.values).filter((v): v is number => typeof v === 'number');
+  const yEnds = [spec.axes?.y?.min ?? Math.min(...yValues), spec.axes?.y?.max ?? Math.max(...yValues)].filter(Number.isFinite);
+  const yLabelWidth = Math.max(0, ...yEnds.map((v) => fmt(v, spec.axes?.y?.numFmt).length)) * fontSize * 0.6;
   const valueAxes = [
-    axisOption(spec.axes?.y, { title: spec.yAxisTitle, kind: 'value', text, grid, fontSize, position: horizontal ? 'bottom' : 'left', defaultGrid: true, percentFormat: percent }),
+    axisOption(spec.axes?.y, { title: spec.yAxisTitle, kind: 'value', text, grid, fontSize, position: horizontal ? 'bottom' : 'left', defaultGrid: true, percentFormat: percent, nameGap: horizontal || percent ? undefined : Math.max(30, Math.round(yLabelWidth + 20)) }),
     ...(hasSecondary ? [{ ...axisOption(spec.axes?.y2, { title: spec.y2AxisTitle, kind: 'value', text, grid, fontSize, position: horizontal ? 'top' : 'right', defaultGrid: false }), alignTicks: true }] : []),
   ];
   const categoryAxis = isScatter

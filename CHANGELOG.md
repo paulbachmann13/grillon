@@ -2,6 +2,12 @@
 
 Format inspiré de [Keep a Changelog](https://keepachangelog.com/fr/1.1.0/).
 
+## [1.17.5] — 2026-12-15
+
+### Corrigé
+
+- Graphiques venus d'un autre logiciel (LibreOffice…) : les heures de l'axe s'affichent en heures (10:30) au lieu de « hh:mm », la légende montre le vrai nom des courbes au lieu de « Série 1 », et le titre de chaque axe ne chevauche plus les graduations ni la légende.
+
 ## [1.17.4] — 2026-12-15
 
 ### Corrigé
