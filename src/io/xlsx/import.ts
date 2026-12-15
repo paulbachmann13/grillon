@@ -373,9 +373,30 @@ async function preprocess(data: ArrayBuffer | Uint8Array): Promise<{ bytes: Arra
 
 export async function importXlsx(data: ArrayBuffer | Uint8Array, options: ImportOptions = {}): Promise<IWorkbookData> {
   const { bytes, extras, slicers } = await preprocess(data);
-  const wb = new ExcelJS.Workbook();
-  await wb.xlsx.load(bytes as ArrayBuffer);
+  let wb = new ExcelJS.Workbook();
+  try {
+    await wb.xlsx.load(bytes as ArrayBuffer);
+  } catch (e) {
+    // Feuille qui annonce des images ou des formes dont la description manque dans le fichier : ExcelJS s'arrête
+    // (« undefined is not an object (evaluating 'n.anchors') »). On rouvre sans ces images : le reste du classeur est lu
+    // (graphiques, segments et formes sont lus à part par Grillon).
+    if (!/anchors/.test(String((e as Error)?.message ?? e))) throw e;
+    wb = new ExcelJS.Workbook();
+    await wb.xlsx.load((await withoutPictures(bytes)) as unknown as ArrayBuffer);
+  }
   return workbookToUniver(wb, options, extras, slicers);
+}
+
+/** Le paquet sans l'élément « drawing » de chaque feuille (et sans ses relations). */
+async function withoutPictures(bytes: ArrayBuffer | Uint8Array): Promise<Uint8Array> {
+  const zip = await loadZip(bytes);
+  for (const sheet of await listSheets(zip)) {
+    const file = zip.file(sheet.path);
+    if (!file) continue;
+    const stripped = removeWorksheetElement(await file.async('string'), 'drawing');
+    if (stripped.removed) zip.file(sheet.path, stripped.xml);
+  }
+  return zipToBytes(zip);
 }
 
 export function workbookToUniver(

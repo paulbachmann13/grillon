@@ -2,6 +2,12 @@
 
 Format inspiré de [Keep a Changelog](https://keepachangelog.com/fr/1.1.0/).
 
+## [1.17.4] — 2026-12-15
+
+### Corrigé
+
+- Un fichier Excel dont une feuille annonce des images ou des formes absentes du fichier ne provoque plus le message « Impossible d'ouvrir ce fichier » : il s'ouvre, sans ces images.
+
 ## [1.17.3] — 2026-12-13
 
 ### Corrigé

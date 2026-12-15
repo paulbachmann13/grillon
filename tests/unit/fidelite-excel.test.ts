@@ -44,3 +44,19 @@ describe('affichage fidèle à Excel à l’ouverture', () => {
     expect(await detectLosses(await list.generateAsync({ type: 'uint8array' }))).toEqual([]);
   });
 });
+
+describe('feuille qui annonce un dessin absent du fichier', () => {
+  it('s’ouvre quand même (sans les images) au lieu de « n.anchors »', async () => {
+    const wb = new ExcelJS.Workbook();
+    wb.addWorksheet('F').getCell('A1').value = 42;
+    const zip = await JSZip.loadAsync(new Uint8Array(await wb.xlsx.writeBuffer()));
+    const sheetPath = 'xl/worksheets/sheet1.xml';
+    let xml = await zip.file(sheetPath)!.async('string');
+    xml = xml.replace('</worksheet>', '<drawing r:id="rId9"/></worksheet>');
+    zip.file(sheetPath, xml);
+    zip.file('xl/worksheets/_rels/sheet1.xml.rels', '<?xml version="1.0"?><Relationships xmlns="http://schemas.openxmlformats.org/package/2006/relationships"><Relationship Id="rId9" Type="http://schemas.openxmlformats.org/officeDocument/2006/relationships/drawing" Target="../drawings/drawing7.xml"/></Relationships>');
+    const data = await importXlsx(await zip.generateAsync({ type: 'uint8array' }));
+    const sheet = data.sheets[data.sheetOrder[0]];
+    expect(sheet.cellData![0][0].v).toBe(42);
+  });
+});
