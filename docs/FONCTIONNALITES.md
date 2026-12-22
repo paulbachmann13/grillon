@@ -105,6 +105,14 @@
 - Mesure du 03/11/2026 (Node, Mac, partie fichier seule, 8 colonnes dont une formule) : 100 000 lignes ≈ 2 s à l'enregistrement et ≈ 2 s à l'ouverture (≈ 0,5 Go de mémoire) ; 300 000 lignes ≈ 9 s chacun (≈ 1,5 Go). Le temps est proportionnel au nombre de cellules ; c'est la **mémoire** qui limite : ≈ 5 Go attendus pour 1 million de lignes, hors de portée d'un navigateur. Dans l'application elle-même (build de production, Chromium sans affichage, même fichier) : 100 000 lignes ouvertes en ≈ 2,4 s et enregistrées en ≈ 2,3 s (≈ 300 Mo de mémoire JavaScript) ; 300 000 lignes en ≈ 7,3 s et ≈ 7,9 s (≈ 435 Mo) ; les formules sont déjà calculées à l'ouverture. Au-delà de 300 000 lignes, Grillon n'a pas été essayé (1 million : non mesuré). Attention : dans un volet de navigateur masqué ou en arrière-plan, les mêmes opérations sont 5 à 10 fois plus lentes (le navigateur bride les onglets cachés). La détection des éléments perdus est négligeable (< 0,1 s).
 - Lecture/écriture des .xlsx et recalcul des formules dans des Web Workers : l'interface ne se fige pas ; grille virtualisée (défilement fluide).
 
+## Sécurité et protection du travail
+
+- Rien n'est envoyé ailleurs : la page interdit tout chargement ou envoi vers un autre site et tout code qui n'est pas livré avec Grillon
+  (politique de sécurité dans `vite.config.ts`, active sur le site et dans l'application Mac).
+- Le contenu des classeurs (textes, polices, en-têtes) est neutralisé avant d'être affiché ou imprimé (`tests/e2e/securite.spec.ts`).
+- Application Mac : chaque fenêtre garde une copie de secours de son travail non enregistré, proposée au démarrage suivant ; ⌘Q demande
+  confirmation. « Quitter » depuis le Dock ou l'arrêt du Mac ne pose pas la question, mais la copie de secours est là.
+
 ## Limites connues
 
 | Limite | Contournement / plan |

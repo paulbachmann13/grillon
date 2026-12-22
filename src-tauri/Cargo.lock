@@ -1183,7 +1183,7 @@ dependencies = [
 
 [[package]]
 name = "grillon"
-version = "1.17.5"
+version = "1.17.6"
 dependencies = [
  "serde_json",
  "tauri",

@@ -9,7 +9,7 @@ import { installShortcuts } from './app/shortcuts';
 import { Topbar } from './app/topbar';
 import { t } from './i18n';
 import { isTauri, secondaryWindowLabel, takeStartupOpens, takeWindowOpen, tauriHandleFromPath } from './io/tauri-files';
-import { disableAutosave } from './storage/autosave';
+import { clearWindowAutosave, useWindowAutosave } from './storage/autosave';
 import { setupUniver } from './univer/setup';
 import { ICommandService } from '@univerjs/presets';
 import './style.css';
@@ -55,8 +55,8 @@ async function start(): Promise<void> {
   const secondary = isTauri() ? secondaryWindowLabel() : null;
   if (secondary) {
     // Fenêtre supplémentaire (Fichier > Nouveau / Ouvrir, double-clic dans le Finder) : un classeur
-    // à elle ; la sauvegarde automatique et la restauration restent à la fenêtre principale.
-    disableAutosave();
+    // à elle et sa propre sauvegarde de secours ; la restauration reste à la fenêtre principale.
+    useWindowAutosave(secondary);
     const path = await takeWindowOpen(secondary);
     if (path) await doc.openHandle(tauriHandleFromPath(path), true);
     else doc.newWorkbook();
@@ -97,7 +97,12 @@ async function start(): Promise<void> {
   });
 
   // Application de bureau : confirmation avant de fermer un classeur non enregistré.
-  void guardDesktopClose(() => doc.dirty, () => doc.autosaveNow());
+  void guardDesktopClose(() => doc.dirty, () => {
+    if (!secondary) return doc.autosaveNow();
+    // Fermée volontairement : ses modifications sont abandonnées (la question vient d'être posée).
+    doc.stopAutosave();
+    return clearWindowAutosave();
+  });
 
   // Dernière sauvegarde automatique avant de quitter.
   window.addEventListener('pagehide', () => void doc.autosaveNow());

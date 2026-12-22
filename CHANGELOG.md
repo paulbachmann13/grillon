@@ -2,6 +2,17 @@
 
 Format inspiré de [Keep a Changelog](https://keepachangelog.com/fr/1.1.0/).
 
+## [1.17.6] — 2026-12-22
+
+### Corrigé
+
+- Quitter Grillon (⌘Q) demande maintenant confirmation quand un classeur n'est pas enregistré, dans chaque fenêtre.
+- Si Grillon s'arrête brutalement, le travail non enregistré de toutes les fenêtres est proposé à la réouverture (« Reprendre »), et plus seulement celui de la première.
+- Ce que vous tapez pendant un enregistrement n'est plus considéré comme déjà enregistré.
+- Après une reprise, Grillon avertit de nouveau avant d'écraser un fichier dont elle ne garde pas tout (macros…).
+- Sécurité : un fichier piégé ne peut plus faire exécuter du code par Grillon (en passant la souris sur certains graphiques ou en ouvrant l'aperçu avant impression).
+- Sécurité : Grillon refuse tout programme extérieur et tout envoi de données vers un autre site.
+
 ## [1.17.5] — 2026-12-15
 
 ### Corrigé

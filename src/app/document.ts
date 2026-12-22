@@ -41,7 +41,7 @@ import { csvImportDialog } from './csv-import';
 import { installPivot } from '../univer/pivot-ui';
 import { installHomeRibbon } from '../univer/home-ribbon';
 import { LOCALE_FR } from '../model/univer-types';
-import { clearAutosave, clearDraft, loadAutosave, loadDrafts, saveAutosave, stashDraft } from '../storage/autosave';
+import { clearAutosave, clearDraft, collectWindowDrafts, loadAutosave, loadDrafts, saveAutosave, stashDraft } from '../storage/autosave';
 import { confirmAsync } from './confirm';
 import { applyStoredProtection, installProtectionGuard } from '../univer/protection';
 import { isManualCalculation } from '../univer/calculation';
@@ -67,6 +67,9 @@ export class DocumentController {
   /** Éléments du fichier ouvert que Grillon ne sait pas garder : on prévient avant d'écraser le fichier. */
   private losses: LossKind[] = [];
   dirty = false;
+  /** Compte les modifications : ce qui est tapé pendant un enregistrement (quelques secondes sur un gros classeur) n'est pas dans le fichier. */
+  private revision = 0;
+  private savedRevision = 0;
   private loading = false;
   private ribbonReady = false;
   private autosaveTimer: ReturnType<typeof setTimeout> | undefined;
@@ -252,6 +255,7 @@ export class DocumentController {
   async exportXlsxBytes(): Promise<Uint8Array> {
     // Conversion dans un Web Worker (ExcelJS pèse ~1 Mo et un gros classeur figerait la page).
     const { exportXlsxAsync } = await import('../io/xlsx/xlsx-client');
+    this.savedRevision = this.revision;
     return exportXlsxAsync(this.snapshot());
   }
 
@@ -262,7 +266,7 @@ export class DocumentController {
     try {
       const bytes = await this.exportXlsxBytes();
       if (await writeToHandle(this.handle, bytes)) {
-        this.dirty = false;
+        this.dirty = this.revision !== this.savedRevision;
         this.losses = [];
         void rememberFile(this.handle, this.fileName);
         this.events.onStatus(t('status.savedTo', { name: this.fileName }), 'success');
@@ -312,7 +316,7 @@ export class DocumentController {
       } else {
         this.events.onStatus(t('status.downloaded', { name }), 'success');
       }
-      this.dirty = false;
+      this.dirty = this.revision !== this.savedRevision;
       this.events.onChange();
       void this.autosaveNow();
     } catch (e) {
@@ -368,6 +372,7 @@ export class DocumentController {
   }
 
   private markDirty(): void {
+    this.revision++;
     if (!this.dirty) {
       this.dirty = true;
       this.events.onChange();
@@ -376,10 +381,18 @@ export class DocumentController {
     this.autosaveTimer = setTimeout(() => void this.autosaveNow(), AUTOSAVE_DELAY_MS);
   }
 
+  private autosaveStopped = false;
+
+  stopAutosave(): void {
+    this.autosaveStopped = true;
+    clearTimeout(this.autosaveTimer);
+  }
+
   async autosaveNow(): Promise<void> {
     clearTimeout(this.autosaveTimer);
+    if (this.autosaveStopped) return;
     try {
-      await saveAutosave({ data: this.snapshot(), fileName: this.fileName, savedAt: Date.now(), dirty: this.dirty, handle: this.handle });
+      await saveAutosave({ data: this.snapshot(), fileName: this.fileName, savedAt: Date.now(), dirty: this.dirty, handle: this.handle, losses: this.losses });
     } catch (e) {
       console.warn('Sauvegarde automatique impossible', e);
     }
@@ -491,6 +504,8 @@ export class DocumentController {
 
   /** Démarrage : met de côté le travail non enregistré de la dernière session (proposé sur l'accueil) et repart d'un classeur vide. */
   async startFromHome(): Promise<void> {
+    // Une copie de secours illisible ne doit pas empêcher Grillon de démarrer.
+    await collectWindowDrafts().catch((e) => console.warn('Copies de secours illisibles', e));
     await stashDraft();
     this.newWorkbook();
   }
@@ -510,7 +525,7 @@ export class DocumentController {
       await stashDraft();
     }
     this.load(draft.data, draft.fileName, draft.handle, true);
-    this.losses = [];
+    this.losses = draft.losses ?? [];
     await clearDraft(id);
     this.markDirty();
   }
@@ -527,7 +542,7 @@ export class DocumentController {
     if (!entry?.data?.sheetOrder?.length) return false;
     try {
       this.load(entry.data, entry.fileName, entry.handle, entry.dirty);
-      this.losses = [];
+      this.losses = entry.losses ?? [];
       return true;
     } catch (e) {
       console.warn('Restauration impossible', e);

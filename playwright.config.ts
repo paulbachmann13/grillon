@@ -23,7 +23,7 @@ export default defineConfig({
   },
   projects: [
     { name: 'chromium', use: { ...devices['Desktop Chrome'] } },
-    { name: 'webkit-ipad', use: { ...devices['iPad (gen 7) landscape'] }, testMatch: /smoke\.spec\.ts/ },
+    { name: 'webkit-ipad', use: { ...devices['iPad (gen 7) landscape'] }, testMatch: /(smoke|securite)\.spec\.ts/ },
   ],
   webServer: {
     command: `npm run build && npm run preview -- --port ${PORT}`,

@@ -6,7 +6,7 @@
 use std::collections::HashMap;
 use std::sync::atomic::{AtomicUsize, Ordering};
 use std::sync::Mutex;
-use tauri::menu::{AboutMetadata, Menu, PredefinedMenuItem, Submenu};
+use tauri::menu::{AboutMetadata, Menu, MenuItem, PredefinedMenuItem, Submenu};
 use tauri::{AppHandle, Manager, WebviewUrl, WebviewWindowBuilder};
 
 #[derive(Default)]
@@ -114,6 +114,16 @@ async fn new_window(app: AppHandle, path: Option<String>) -> Result<(), String> 
     spawn_window(&app, path)
 }
 
+const QUIT_ID: &str = "quit";
+
+/// Quitter : chaque fenêtre est fermée comme avec son bouton rouge, donc demande confirmation si son classeur n'est pas
+/// enregistré. L'application s'arrête quand la dernière est fermée ; répondre « Non » garde la fenêtre ouverte.
+fn close_all_windows(app: &AppHandle) {
+    for window in app.webview_windows().values() {
+        let _ = window.close();
+    }
+}
+
 /// Barre des menus du Mac en français (celle de Tauri par défaut est en anglais). Les commandes d'édition
 /// restent les éléments du système : ⌘Z, ⌘C, ⌘V… arrivent ainsi à la page comme avant.
 fn french_menu<R: tauri::Runtime>(app: &AppHandle<R>) -> tauri::Result<Menu<R>> {
@@ -135,7 +145,8 @@ fn french_menu<R: tauri::Runtime>(app: &AppHandle<R>) -> tauri::Result<Menu<R>> 
                     &PredefinedMenuItem::hide_others(app, Some("Masquer les autres"))?,
                     &PredefinedMenuItem::show_all(app, Some("Tout afficher"))?,
                     &sep()?,
-                    &PredefinedMenuItem::quit(app, Some("Quitter Grillon"))?,
+                    // Pas l'élément « Quitter » du système : il arrête tout sans que les fenêtres puissent demander d'enregistrer.
+                    &MenuItem::with_id(app, QUIT_ID, "Quitter Grillon", true, Some("CmdOrCtrl+Q"))?,
                 ],
             )?,
             &Submenu::with_items(
@@ -180,6 +191,11 @@ fn french_menu<R: tauri::Runtime>(app: &AppHandle<R>) -> tauri::Result<Menu<R>> 
 pub fn run() {
     tauri::Builder::default()
         .menu(|app| french_menu(app))
+        .on_menu_event(|app, event| {
+            if event.id().as_ref() == QUIT_ID {
+                close_all_windows(app);
+            }
+        })
         .plugin(tauri_plugin_dialog::init())
         .plugin(tauri_plugin_fs::init())
         // Mises à jour automatiques (Releases GitHub) : vérification et installation depuis l'interface.

@@ -27,7 +27,8 @@ export interface PrintOptions {
 /** Hauteur de la ligne des lettres de colonne quand les en-têtes sont imprimés. */
 const HEADING_ROW_PX = 20;
 
-const esc = (s: string) => s.replace(/&/g, '&amp;').replace(/</g, '&lt;').replace(/>/g, '&gt;');
+/** Tout ce qui vient du classeur (texte, police, couleur, image) passe par ici, dans le texte comme dans les attributs. */
+const esc = (s: string) => s.replace(/&/g, '&amp;').replace(/</g, '&lt;').replace(/>/g, '&gt;').replace(/"/g, '&quot;');
 const color = (c?: { rgb?: string | null | void } | null | void) => (c && c.rgb ? c.rgb : undefined);
 
 function borderCss(b?: IBorderStyleData | null | void): string | undefined {
@@ -44,7 +45,7 @@ function styleCss(s: IStyleData | null | undefined): string {
   if (s.it) css.push('font-style:italic');
   const deco = [s.ul?.s ? 'underline' : '', s.st?.s ? 'line-through' : ''].filter(Boolean).join(' ');
   if (deco) css.push(`text-decoration:${deco}`);
-  if (s.ff) css.push(`font-family:'${s.ff.replace(/'/g, '')}',sans-serif`);
+  if (s.ff) css.push(`font-family:'${s.ff.replace(/['"\\;{}<>]/g, '')}',sans-serif`);
   if (s.fs) css.push(`font-size:${s.fs}pt`);
   if (color(s.cl)) css.push(`color:${color(s.cl)}`);
   if (color(s.bg)) css.push(`background:${color(s.bg)}`);
@@ -150,7 +151,7 @@ export function buildPrint(api: FUniver, opts: PrintOptions): { html: string; pa
       const value = display[i]?.[j] ?? '';
       const numeric = typeof cell?.v === 'number' || cell?.t === 2;
       const css = `${numeric ? 'text-align:right;' : ''}${styleCss(resolve(cell?.s))}`;
-      cells.push(`<td${span ? ` rowspan="${span.rs}" colspan="${colspan}"` : ''}${css ? ` style="${css}"` : ''}>${esc(value)}</td>`);
+      cells.push(`<td${span ? ` rowspan="${span.rs}" colspan="${colspan}"` : ''}${css ? ` style="${esc(css)}"` : ''}>${esc(value)}</td>`);
     }
     const breakBefore = rowStarts.has(r) ? 'break-before:page;' : '';
     return `<tr style="${breakBefore}height:${ws.getRowHeight(r)}px">${cells.join('')}</tr>`;
@@ -184,7 +185,7 @@ export function buildPrint(api: FUniver, opts: PrintOptions): { html: string; pa
     if (drawings) {
       const items = (JSON.parse(drawings.data)[ws.getSheetId()]?.data ?? {}) as Record<string, { drawingType: number; source?: string; transform?: { width: number; height: number } }>;
       for (const d of Object.values(items)) {
-        if (d.drawingType === 0 && d.source) extras.push(`<img src="${d.source}" style="width:${d.transform?.width ?? 200}px" alt="">`);
+        if (d.drawingType === 0 && d.source) extras.push(`<img src="${esc(d.source)}" style="width:${Number(d.transform?.width) || 200}px" alt="">`);
       }
     }
   }

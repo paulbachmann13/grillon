@@ -3,6 +3,7 @@
  * On garde le dernier état du classeur + le nom du fichier + son handle (Chrome) pour Ctrl+S.
  */
 import type { IWorkbookData } from '../model/univer-types';
+import type { LossKind } from '../io/xlsx/losses';
 import { pathOfHandle, tauriHandleFromPath } from '../io/tauri-files';
 
 const DB_NAME = 'grillon';
@@ -11,7 +12,16 @@ const KEY = 'current';
 
 /** Les fenêtres supplémentaires (application de bureau) ne touchent pas à la sauvegarde de la fenêtre principale. */
 let enabled = true;
-export const disableAutosave = (): void => void (enabled = false);
+/**
+ * Leur travail non enregistré est gardé à part, sous une clé à elles, puis proposé sur l'accueil au démarrage suivant :
+ * sinon ⌘Q, une panne ou l'arrêt du Mac le perdrait.
+ */
+const WINDOW_PREFIX = 'window-';
+let windowKey: string | null = null;
+export function useWindowAutosave(label: string): void {
+  enabled = false;
+  windowKey = `${WINDOW_PREFIX}${label}-${Date.now()}`;
+}
 
 export interface AutosaveEntry {
   data: IWorkbookData;
@@ -22,6 +32,8 @@ export interface AutosaveEntry {
   handle?: FileSystemFileHandle;
   /** Application de bureau : chemin du fichier (un handle Tauri ne peut pas être stocké tel quel). */
   path?: string;
+  /** Ce que Grillon ne sait pas garder du fichier d'origine : l'avertissement doit survivre à une reprise. */
+  losses?: LossKind[];
 }
 
 function openDb(): Promise<IDBDatabase> {
@@ -69,6 +81,11 @@ async function get(key: string): Promise<AutosaveEntry | null> {
 }
 
 export async function saveAutosave(entry: AutosaveEntry): Promise<void> {
+  if (windowKey) {
+    if (entry.dirty) await put(windowKey, entry);
+    else await clearWindowAutosave();
+    return;
+  }
   if (!enabled) return;
   await put(KEY, entry);
 }
@@ -119,6 +136,26 @@ export async function stashDraft(): Promise<void> {
     drafts.unshift({ ...entry, id: `${entry.savedAt}-${Math.random().toString(36).slice(2, 6)}` });
   }
   await writeDrafts(drafts.slice(0, MAX_DRAFTS));
+}
+
+/** Fenêtre supplémentaire fermée ou enregistrée : plus rien à reprendre. */
+export async function clearWindowAutosave(): Promise<void> {
+  const key = windowKey;
+  if (key) await tx('readwrite', (s) => s.delete(key));
+}
+
+/** Au démarrage de Grillon seulement (aucune autre fenêtre n'est ouverte) : le travail laissé par les fenêtres supplémentaires devient des brouillons. */
+export async function collectWindowDrafts(): Promise<void> {
+  if (!enabled) return;
+  const keys = (await tx('readonly', (s) => s.getAllKeys())).filter((k): k is string => typeof k === 'string' && k.startsWith(WINDOW_PREFIX));
+  if (!keys.length) return;
+  const drafts = await readDrafts();
+  for (const key of keys) {
+    const entry = await get(key);
+    if (entry?.dirty && entry.data?.sheetOrder?.length) drafts.push({ ...entry, id: key });
+  }
+  await writeDrafts(drafts.sort((a, b) => b.savedAt - a.savedAt).slice(0, MAX_DRAFTS));
+  for (const key of keys) await tx('readwrite', (s) => s.delete(key));
 }
 
 export async function loadDrafts(): Promise<DraftEntry[]> {

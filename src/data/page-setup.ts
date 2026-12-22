@@ -99,7 +99,7 @@ export function hfFromExcel(text: string | undefined): HeaderFooterSpec | undefi
 
 /** Valeur CSS `content` d'un texte d'en-tête (@page margin boxes) : « Page &P / &N » → "Page " counter(page) " / " counter(pages). */
 export function hfToCssContent(text: string, ctx: { file: string; sheet: string; date: string; time: string }): string {
-  const q = (s: string) => `"${s.replace(/\\/g, '\\\\').replace(/"/g, '\\"').replace(/\n/g, '\\A ')}"`;
+  const q = (s: string) => `"${s.replace(/\\/g, '\\\\').replace(/"/g, '\\"').replace(/\n/g, '\\A ').replace(/</g, '\\3c ')}"`; // « < » : un « </style> » fermerait la feuille de style
   const pieces: string[] = [];
   let literal = '';
   const flush = () => {

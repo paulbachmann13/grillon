@@ -260,6 +260,8 @@ export function resolveSeries(spec: ChartSpec, read: (ref: string, asDisplay?: b
 
 const formatCategory = (v: CellScalar) => (v === null || v === undefined ? '' : typeof v === 'number' ? formatGeneral(v) : String(v));
 const fmt = (v: number, pattern?: string) => formatNumberPattern(v, pattern);
+/** ECharts insère tel quel, en HTML, ce que renvoie un `formatter` d'infobulle : le texte des cellules doit être neutralisé. */
+const escapeHtml = (s: string) => s.replace(/&/g, '&amp;').replace(/</g, '&lt;').replace(/>/g, '&gt;').replace(/"/g, '&quot;').replace(/'/g, '&#39;');
 
 const MARKER_SYMBOLS: Record<MarkerShape, string> = { circle: 'circle', square: 'rect', diamond: 'diamond', triangle: 'triangle', none: 'none' };
 
@@ -374,7 +376,7 @@ function statChartOption(spec: ChartSpec, series: ResolvedSeries[], c: StatCtx):
     return {
       ...base,
       legend: { ...c.legend([]), data: kinds.map((k) => names[k]) },
-      tooltip: { trigger: 'item', formatter: (p: { dataIndex: number }) => `${cats[p.dataIndex] ?? ''} : ${fmt(s?.values[p.dataIndex] ?? 0)}` },
+      tooltip: { trigger: 'item', formatter: (p: { dataIndex: number }) => escapeHtml(`${cats[p.dataIndex] ?? ''} : ${fmt(s?.values[p.dataIndex] ?? 0)}`) },
       xAxis: catAxis(cats, spec.xAxisTitle, spec.axes?.x),
       yAxis: valueAxis(spec.yAxisTitle, spec.axes?.y),
       series: [
@@ -400,7 +402,7 @@ function statChartOption(spec: ChartSpec, series: ResolvedSeries[], c: StatCtx):
     return {
       ...base,
       legend: { show: false },
-      tooltip: { trigger: 'item', formatter: (p: { dataIndex: number }) => `${cats[p.dataIndex] ?? ''} : ${fmt(values[p.dataIndex] ?? 0)}` },
+      tooltip: { trigger: 'item', formatter: (p: { dataIndex: number }) => escapeHtml(`${cats[p.dataIndex] ?? ''} : ${fmt(values[p.dataIndex] ?? 0)}`) },
       xAxis: { type: 'value', show: false, max },
       yAxis: { type: 'category', data: cats, inverse: true, axisLine: { show: false }, axisTick: { show: false }, axisLabel: { color: c.text, fontSize: c.fontSize } },
       series: [

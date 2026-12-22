@@ -106,15 +106,25 @@ Les tests LibreOffice (`tests/unit/libreoffice.test.ts`) sont ignorés si `soffi
 ## Application Mac (Tauri)
 
 - Une fenêtre = un classeur (comme Excel). `src-tauri/src/lib.rs` : commandes `take_pending_opens`,
-  `take_window_open`, `new_window`. Les fenêtres secondaires (`doc-N`, URL `?w=doc-N`) ne font ni sauvegarde
-  automatique ni restauration (réservées à la fenêtre `main`). Autorisations dans `src-tauri/capabilities/default.json`.
+  `take_window_open`, `new_window`. Les fenêtres secondaires (`doc-N`, URL `?w=doc-N`) n'ont qu'une copie
+  de secours à elles ; la restauration est réservée à la fenêtre `main`. Autorisations dans `src-tauri/capabilities/default.json`.
 - Le .dmg est **non signé** (pas de compte développeur Apple) : « Ouvrir quand même » dans Réglages Système,
   ou `xattr -cr /Applications/Grillon.app`. Il est construit par le workflow GitHub « Application Mac »
   (`gh workflow run mac.yml`), artefact `Grillon-mac`.
 - Le code Rust n'a longtemps été écrit sans pouvoir le compiler localement : sur le Mac, lancer
   `npm run tauri dev` pour le vérifier.
 
+## Sécurité
+
+- CSP : balise posée au build par `vite.config.ts` (site et application Mac ; `ipc:` pour Tauri). Pas de script en ligne, pas de réseau extérieur.
+  Une nouvelle bibliothèque qui utilise `eval` ou un CDN sera bloquée : ne pas assouplir la CSP, changer de bibliothèque.
+- Tout texte du classeur mis dans du HTML (infobulle ECharts avec `formatter`, impression) doit être échappé. Test : `tests/e2e/securite.spec.ts`.
+- Actions GitHub tierces de `mac.yml` figées sur un commit (la tâche a la clé de signature).
+
 ## Ne pas perdre de données
+
+- Fenêtres supplémentaires : copie de secours sous `window-*` (IndexedDB), transformée en brouillon au démarrage (`collectWindowDrafts`). « Quitter » du menu
+  ferme les fenêtres une à une (`close_all_windows`) pour que chacune demande confirmation. `revision` / `savedRevision` : saisie pendant un enregistrement. Test : `tests/e2e/travail-garde.spec.ts`.
 
 - `src/io/xlsx/losses.ts` (`detectLosses`, dans le worker) liste à l'ouverture ce que Grillon ne garde pas ; `DocumentController.save` demande confirmation (`dialog-losses`) avant d'écraser ce fichier. Toute nouvelle limite d'import connue doit y être ajoutée (et dans `losses.kinds` de fr.ts). Test : `tests/e2e/pertes.spec.ts`.
 - Application Mac : `writeAtomic` (`src/io/tauri-files.ts`) écrit `<fichier>.grillon-tmp` puis renomme ; jamais de repli en écriture directe (un disque plein tronquerait l'original). Le nom temporaire ne commence pas par un point : les autorisations fs de Tauri refusent les fichiers cachés.

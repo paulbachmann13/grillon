@@ -7,6 +7,24 @@ const base = process.env.GRILLON_BASE ?? '/';
 
 const { version } = JSON.parse(readFileSync(new URL('./package.json', import.meta.url), 'utf8')) as { version: string };
 
+/**
+ * Politique de sécurité de la page (site et application Mac) : seul le code livré avec Grillon s'exécute, et rien n'est chargé
+ * ni envoyé ailleurs. Dernier rempart si un classeur piégé réussissait à glisser du HTML dans la page (dans l'application Mac,
+ * la page peut lire et écrire des fichiers). `ipc:` : communication avec la partie native de Tauri.
+ */
+const CSP = [
+  "default-src 'self'",
+  "script-src 'self' 'wasm-unsafe-eval'",
+  "worker-src 'self' blob:",
+  "style-src 'self' 'unsafe-inline'",
+  "img-src 'self' data: blob:",
+  "font-src 'self' data:",
+  "connect-src 'self' data: blob: ipc: http://ipc.localhost",
+  "object-src 'none'",
+  "base-uri 'none'",
+  "form-action 'none'",
+].join('; ');
+
 export default defineConfig({
   base,
   define: { __APP_VERSION__: JSON.stringify(version) },
@@ -16,6 +34,11 @@ export default defineConfig({
   // option, le serveur de développement ne trouve plus le worker de calcul des formules.
   resolve: { preserveSymlinks: true },
   plugins: [
+    {
+      name: 'grillon-csp',
+      apply: 'build', // le serveur de développement a besoin de scripts en ligne
+      transformIndexHtml: () => [{ tag: 'meta', attrs: { 'http-equiv': 'Content-Security-Policy', content: CSP }, injectTo: 'head-prepend' as const }],
+    },
     VitePWA({
       registerType: 'prompt',
       injectRegister: false,
